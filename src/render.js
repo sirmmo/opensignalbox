@@ -85,7 +85,7 @@ export function createRenderer(canvas, net, opts = {}) {
     const [x0, y0, x1, y1] = r.bounds();
     const W = canvas.width; const H = canvas.height;
     // Room for the lines' names at the sides of the panel.
-    const padX = r.mode === 'panel' ? pad + Math.min(110, W / r.dpr / 8) : pad;
+    const padX = r.mode === 'panel' ? pad + Math.min(110, W / r.dpr / 5) : pad;
     const z = Math.min((W - padX * 2 * r.dpr) / Math.max(1, x1 - x0), (H - pad * 2 * r.dpr) / Math.max(1, y1 - y0));
     r.cam = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: Math.max(0.02, z) };
     r.minZ = r.cam.z * 0.6;

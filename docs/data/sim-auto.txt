@@ -1,0 +1,9 @@
+pianoro  pianoro            trains     8/9     score   -16 stars 0 added    1 min  on time 94%  conn 0/0  stuck 0  108 ms/h
+san-ruffillo  san-ruffillo       trains    11/11    score    -8 stars 0 added    0 min  on time 100%  conn 0/0  stuck 0  200 ms/h
+milano-rogoredo  milano-rogoredo    trains  28.5/32    score    20 stars 1 added   30 min  on time 79%  conn 0/0  stuck 0  477 ms/h
+roma-tiburtina  roma-tiburtina     trains    18/19    score    26 stars 1 added    7 min  on time 94%  conn 0/0  stuck 0.5  346 ms/h
+bologna-centrale  bologna-centrale   trains    50/72    score  -460 stars 0 added  493 min  on time 71%  conn 0/0  stuck 17  1299 ms/h
+milano-centrale  milano-centrale    trains    56/63    score  -212 stars 0 added  268 min  on time 50%  conn 0/0  stuck 5  1561 ms/h
+ny-penn  ny-penn            trains    17/19    score   -18 stars 0 added   21 min  on time 65%  conn 0/0  stuck 0.5  666 ms/h
+grand-central  grand-central      trains  19.5/22    score    19 stars 1 added   16 min  on time 90%  conn 0/0  stuck 0.5  677 ms/h
+casalecchio  casalecchio        trains     5/9     score  -125 stars 0 added  124 min  on time 90%  conn 0/0  stuck 4  100 ms/h

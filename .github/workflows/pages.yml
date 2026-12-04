@@ -1,0 +1,61 @@
+# Tests the engine, then builds the documentation site (https://ingmmo.com/opensignalbox/) with
+# docs/build.mjs and deploys it to GitHub Pages.
+name: Test and publish
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The engine, the example game, GlassBox's port.
+      - run: npm test
+      - run: node tools/check.mjs examples/junction
+      # GlassBox's port against the published crate: run the crate on the scenarios again.
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo run --release --quiet -- ../../tests/glassbox/*.scn > /tmp/expected.json && diff ../../tests/glassbox/expected.json /tmp/expected.json
+        working-directory: tools/glassbox-conformance
+
+  # Built and deployed in two jobs, so the deploy always finds the uploaded site.
+  build:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund && node build.mjs
+        working-directory: docs
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,16 @@
+day                    station            trains (of planned)  score  delay added  on time  conn kept/missed  stuck  ms per sim hour
+pianoro-mattina        pianoro                12 / 12             33       1 min      98%       0 / 0            0     102
+pianoro-nebbia         pianoro              11.5 / 12             30       2 min      91%       0 / 0            0      81
+san-ruffillo-mattina   san-ruffillo         14.5 / 15             33       4 min      93%       0 / 0            0      73
+san-ruffillo-guasto    san-ruffillo         14.5 / 16             26       8 min      91%       0 / 0            0      71
+rogoredo-punta         milano-rogoredo        22 / 24            -22      60 min      73%     1.8 / 1.3          1     333
+rogoredo-nebbia        milano-rogoredo      20.8 / 24            -17      56 min      70%     1.8 / 1          0.8     321
+tiburtina-pomeriggio   roma-tiburtina       30.5 / 32             22      39 min      84%       4 / 0            0     467
+tiburtina-sciopero     roma-tiburtina         25 / 32            -25      41 min      84%       2 / 0          0.8     374
+bologna-mattina        bologna-centrale     24.8 / 31           -130     133 min      70%       1 / 1            3     714
+bologna-ferragosto     bologna-centrale     23.5 / 31           -146     122 min      61%     0.8 / 1.3        3.5     713
+bologna-segnale        bologna-centrale     24.3 / 31           -151     133 min      65%     0.3 / 1.8        3.3     707
+centrale-sera          milano-centrale        24 / 28            -87      72 min      82%       0 / 0          1.5     563
+centrale-merci         milano-centrale      21.5 / 28           -137      98 min      66%       0 / 0          2.5     722
+penn-mattina           ny-penn                20 / 24           -133     158 min      35%       0 / 0          2.5     566
+gct-sera               grand-central        34.3 / 44           -375     371 min      50%       0 / 0          6.5    1193

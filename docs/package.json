@@ -1,0 +1,8 @@
+{
+  "name": "opensignalbox-docs",
+  "private": true,
+  "type": "module",
+  "description": "Builds the documentation site from docs/pages/*.md (node build.mjs)",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": { "marked": "15.0.12" }
+}

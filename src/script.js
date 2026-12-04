@@ -102,7 +102,7 @@ function conds(words, err) {
   return out;
 }
 
-const EFFECTS = ['delay', 'train', 'fail', 'repair', 'speed', 'dwell', 'cancel', 'message', 'score', 'var', 'crowd', 'end'];
+export const EFFECTS = ['delay', 'train', 'fail', 'repair', 'speed', 'dwell', 'cancel', 'message', 'score', 'var', 'crowd', 'end'];
 function effect(w, err) {
   if (!EFFECTS.includes(w[0])) throw err(`unknown effect ${JSON.stringify(w[0])} (${EFFECTS.join(', ')})`);
   const opt = (k) => { const i = w.indexOf(k); return i >= 0 ? w[i + 1] : undefined; };
