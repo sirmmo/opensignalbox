@@ -17,8 +17,11 @@ export function schematic(g, opts = {}) {
   const o = { ...DEF, ...opts };
   const edges = [...g.edges.values()].filter((e) => !e.virtual);
   // 1. The main axis (directions without sign: doubled angles), weighted by length.
+  // The platforms' direction when there are platforms (the throat may curve away), else all tracks.
   let sx = 0; let sy = 0;
-  for (const e of edges) {
+  const platSet = new Set(g.platforms.flatMap((p) => p.edges));
+  const axisEdges = edges.filter((e) => platSet.has(e.id)).length ? edges.filter((e) => platSet.has(e.id)) : edges;
+  for (const e of axisEdges) {
     for (let i = 1; i < e.pts.length; i++) {
       const dx = e.pts[i][0] - e.pts[i - 1][0]; const dy = e.pts[i][1] - e.pts[i - 1][1];
       const l = Math.hypot(dx, dy); const a = Math.atan2(dy, dx) * 2;
@@ -66,7 +69,8 @@ export function schematic(g, opts = {}) {
   // 3. Levels: when platforms lie on different layers (an underground station under the main
   // one, the two levels of a terminal), each layer with platforms gets a band of its own, the
   // highest on top. Tracks join a band through tracks of the same layer from its platforms.
-  const layerOf = (e) => (e.layer || 0);
+  // Only levels below ground count: a station on a viaduct (layer 1 on some of its ways) is one level.
+  const layerOf = (e) => Math.min(0, e.layer || 0);
   const platLayers = [...new Set(g.platforms.map((p) => layerOf(g.edges.get(p.edges[0]))))].sort((a, b) => b - a);
   const band = new Map();
   if (platLayers.length > 1) {
@@ -179,8 +183,15 @@ export function schematic(g, opts = {}) {
     }
     vpos.set(v.id, [x, lane]);
   }
-  // Plain vertices on crossover links: on the line between their points.
-  for (const [id, p] of vpos) if (p[1] === null) p[1] = 0;
+  // Plain vertices on crossover links: halfway between the points at the link's ends.
+  for (const run of runs) {
+    if (!run.link) continue;
+    const vs = new Set(run.edges.flatMap((id) => { const e = g.edges.get(id); return [e.a, e.b]; }));
+    const ends = [...vs].filter((v) => isPoint(g.vertices.get(v)) && vpos.get(v)?.[1] !== null && vpos.get(v)?.[1] !== undefined);
+    const lane = ends.length ? ends.reduce((a, v) => a + vpos.get(v)[1], 0) / ends.length : 0;
+    for (const v of vs) { const p = vpos.get(v); if (p && p[1] === null) p[1] = lane; }
+  }
+  for (const [, p] of vpos) if (p[1] === null) p[1] = 0;
   // Resolve collisions: two vertices of different runs on one lane within a few metres.
   // (Rare; nudging one of them half a lane is enough to tell them apart.)
   const byLane = new Map();
