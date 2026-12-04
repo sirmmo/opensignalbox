@@ -1,0 +1,42 @@
+# Agents travel to the nearest units that need them, private ones only within an account; agent
+# rules emit along the way, every n steps.
+places 6
+edge 0 1
+edge 1 2
+edge 2 3
+edge 3 4
+edge 1 5
+accounts 3
+unitdef farm Farm
+unitdef mill Mill
+resource Flour agent reach 3 private
+unit farm 0 1
+unit mill 2 1
+unit mill 4 1
+unit mill 5 2
+unit farm 3 2
+steps 3
+---
+unitRule farm
+    agent Flour out 4.5
+    agent Seeds out 1
+end
+unitRule mill
+    agent Flour in 1.25
+    agent Seeds in 0.5
+    global Bread out 1
+    log Milled 1
+end
+agentRule carts
+    condition resource=Flour
+    repeatAfter 2
+    area Dust 1 0
+    area -timestamp=Time -map=Air pm10 0.5 1
+end
+agentRule pedlars
+    condition resource=Seeds
+    area Chatter 0.25 2
+end
+zoneRule ignored
+    whatever 1
+end

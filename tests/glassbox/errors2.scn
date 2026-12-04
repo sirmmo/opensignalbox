@@ -1,0 +1,9 @@
+places 1
+unitdef farm Farm
+---
+
+
+unitRule x
+    appliesTo farm
+    map Heat sideways 3
+end

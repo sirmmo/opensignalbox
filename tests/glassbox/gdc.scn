@@ -1,0 +1,42 @@
+# The GDC example: inputs scale a rule, tests gate it, outputs go to the account, maps and metrics.
+places 3
+edge 0 1
+edge 1 2
+accounts 2
+unitdef factory Factory
+unitdef farm Farm
+unit factory 0 1
+unit factory 2 1
+unit farm 1 0
+map LandValue 0 3
+map LandValue 2 1
+account 1 Simoleans 1.5
+stock 0 YellowMustard 4
+factor 0 0.75
+steps 4
+---
+unitRule mustardFactory
+    appliesTo factory
+    rate 1
+    global Simoleans in 1
+    local YellowMustard in 6
+    BottleOfMustard out 1
+    agent Goods out 2
+    map Pollution out 5 radius 3
+    map LandValue atLeast 2
+    log -timestamp=Time Shipments 1
+    successEvent effect smokePuff
+end
+unitRule farming
+    appliesTo farm
+    rate 2
+    global Simoleans out 0.7
+    map Soil out 1.3 radius 1
+    test global Simoleans atMost 3
+    log Harvests
+end
+mapRule erosion
+    map Soil greater 0.5
+    map Soil in 0.3 radius 1
+    map Dust out 0.1
+end

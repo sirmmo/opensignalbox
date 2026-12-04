@@ -1,0 +1,8 @@
+places 1
+unitdef farm Farm
+---
+unitRule x
+    appliesTo farm
+    local Cash in 1
+    global Cash out 1
+end

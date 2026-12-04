@@ -1,0 +1,44 @@
+# A newspaper country: eight regions, opinion as signed maps (distance from home) that decay home
+# and diffuse to neighbours, moods, papers as units pushing their line where they are sold.
+places 8
+edge 0 1
+edge 0 4
+edge 0 6
+edge 1 2
+edge 1 7
+edge 2 3
+edge 3 5
+edge 4 5
+edge 6 7
+accounts 3
+unitdef paper Paper
+mapdef Opinion.dockworkers.econ decay 0.01 diffuse 0.04 min -2 max 2
+mapdef Opinion.dockworkers.soc decay 0.01 diffuse 0.04 min -2 max 2
+mapdef Mood.dockworkers decay 0.08 diffuse 0.02 min -1 max 1
+mapdef Unrest decay 0.2 diffuse 0.1 max 10
+map Opinion.dockworkers.econ 0 -0.137
+map Opinion.dockworkers.econ 3 0.291
+map Opinion.dockworkers.soc 6 -0.4441
+map Mood.dockworkers 0 -0.62
+map Mood.dockworkers 5 0.33
+unit paper 0 1
+unit paper 5 2
+account 1 Credibility 0.7
+account 2 Credibility 0.55
+steps 30
+---
+unitRule press
+    appliesTo paper
+    global Credibility atLeast 0.5
+    map Opinion.dockworkers.econ out 0.013 radius 2
+    log Editions 1
+end
+mapRule grumble
+    map Mood.dockworkers less -0.3
+    map Unrest out 0.4 radius 1
+    log Grumbling
+end
+mapRule settle
+    map Unrest greater 2
+    map Unrest in 0.5
+end

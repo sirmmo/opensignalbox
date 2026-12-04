@@ -1,0 +1,14 @@
+# Runs the real `glassbox` crate on the scenarios in tests/glassbox/, so that the JavaScript port
+# (src/glassbox.js) can be checked against it bit for bit:
+#   cargo run --release -- ../../tests/glassbox/*.scn > ../../tests/glassbox/expected.json
+[package]
+name = "glassbox-conformance"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "GPL-3.0-or-later"
+
+[dependencies]
+glassbox = "=0.1.0"
+
+[workspace]
