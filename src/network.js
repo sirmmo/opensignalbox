@@ -142,16 +142,16 @@ export function computeReach(net) {
     exits.set(String(p.ref), [...new Set([...out, ...net.signals.filter((s) => p.edges.includes(s.from)).map((s) => s.id)])]);
   }
   const bfs = (starts, stopAtPlatform) => {
-    const plats = new Set(); const lines = new Set(); const seen = new Set(starts); const q = [...starts];
+    const plats = new Set(); const lines = new Set(); const fars = new Set(); const seen = new Set(starts); const q = [...starts];
     while (q.length) {
       const sid = q.shift();
       for (const r of net.routesFrom.get(sid) || []) {
-        if (r.to.kind === 'line') { lines.add(r.line); }
+        if (r.to.kind === 'line') { lines.add(r.line); fars.add(r.to.id); }
         if (r.into !== undefined) { plats.add(String(r.into)); if (stopAtPlatform) continue; }
         if (r.to.kind === 'signal' && !seen.has(r.to.id)) { seen.add(r.to.id); q.push(r.to.id); }
       }
     }
-    return { plats, lines };
+    return { plats, lines, fars };
   };
   const entry = new Map(); const portal = new Map();
   for (const L of net.lines) {
@@ -179,8 +179,9 @@ export function computeReach(net) {
     toPlatforms.set(L.id, bfs(entry.get(L.id), true).plats);
     through.set(L.id, bfs(entry.get(L.id), false).lines);
   }
-  for (const [ref, sigs] of exits) fromPlatform.set(ref, bfs(sigs, false).lines);
-  return { entry, exits, toPlatforms, through, fromPlatform, portal };
+  const exitTracks = new Map();
+  for (const [ref, sigs] of exits) { const b = bfs(sigs, false); fromPlatform.set(ref, b.lines); exitTracks.set(ref, b.fars); }
+  return { entry, exits, toPlatforms, through, fromPlatform, portal, exitTracks };
 }
 
 /** Platforms a train from line `a` can stop at and then leave by line `b` (null: ends there). */

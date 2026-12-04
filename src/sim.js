@@ -89,15 +89,26 @@ function placeAtPlatform(G, net, st, x, t, retry = false) {
     if (!p || p.sections.some((s) => st.occ[s] || st.il.sections[s].lock) || st.trains.some((tr) => tr.plat === p.ref && tr.state !== 'gone')) continue;
     if (x.to && !net.reach.fromPlatform.get(String(p.ref))?.has(x.to)) continue;
     if (x.len > p.trackLen + 30) continue;
-    // Facing the line it leaves by: head at the end of the platform nearest that line.
+    // Facing the way it leaves: the end whose signal leads to its line (else the one nearest it).
     const tr = makeTrain(G, x);
     const L = net.lineById.get(x.to);
     const ends = p.ends.map((v) => net.V.get(v));
-    const toward = L ? (Math.hypot(ends[0].x - L.x, ends[0].y - L.y) < Math.hypot(ends[1].x - L.x, ends[1].y - L.y) ? 0 : 1) : 1;
-    // Steps from the far end to the near end.
-    const steps = [];
-    let at = p.ends[1 - toward];
-    for (const eid of orderFrom(net, p, at)) { const e = net.E.get(eid); steps.push({ e: eid, d: e.a === at ? 1 : -1, lim: e.vmax }); at = e.a === at ? e.b : e.a; }
+    const near = L ? (Math.hypot(ends[0].x - L.x, ends[0].y - L.y) < Math.hypot(ends[1].x - L.x, ends[1].y - L.y) ? 0 : 1) : 1;
+    const facing = (toward) => {
+      const steps = [];
+      let at = p.ends[1 - toward];
+      for (const eid of orderFrom(net, p, at)) { const e = net.E.get(eid); steps.push({ e: eid, d: e.a === at ? 1 : -1, lim: e.vmax }); at = e.a === at ? e.b : e.a; }
+      return steps;
+    };
+    let steps = facing(near);
+    if (x.to) {
+      for (const toward of [near, 1 - near]) {
+        const cand = facing(toward);
+        const probe = { ...tr, path: cand, hi: cand.length - 1, ho: Math.max(0, net.E.get(cand[cand.length - 1].e).len - 8), wantStop: false };
+        const a = lookAhead(net, st, probe, 400);
+        if (a.why === 'signal' && signalLeadsTo(net, a.signal, x.to)) { steps = cand; break; }
+      }
+    }
     tr.path = steps; tr.hi = steps.length - 1;
     tr.ho = Math.max(0, net.E.get(steps[tr.hi].e).len - 8);
     tr.state = 'dwell'; tr.stopped = true; tr.plat = p.ref; tr.arrT = t; tr.spawnT = t; tr.wantStop = false;
@@ -110,6 +121,22 @@ function placeAtPlatform(G, net, st, x, t, retry = false) {
   x.state = 'cancelled';
   st.stats.cancelled++;
   return null;
+}
+
+/** Does a train at signal `sid` have a way, by routes, out to line `line`? (cached per network) */
+function signalLeadsTo(net, sid, line) {
+  net.leads = net.leads || new Map();
+  const key = `${sid}|${line}`;
+  if (net.leads.has(key)) return net.leads.get(key);
+  const seen = new Set([sid]); const q = [sid]; let ok = false;
+  while (q.length && !ok) {
+    for (const r of net.routesFrom.get(q.shift()) || []) {
+      if (r.to.kind === 'line' && r.line === line) { ok = true; break; }
+      if (r.to.kind === 'signal' && !seen.has(r.to.id)) { seen.add(r.to.id); q.push(r.to.id); }
+    }
+  }
+  net.leads.set(key, ok);
+  return ok;
 }
 
 function orderFrom(net, p, startV) {
@@ -149,6 +176,12 @@ function trySpawn(G, net, st, x) {
   for (const v of cands) {
     if (v.portalDir === 'out' && cands.some((c) => c.portalDir !== 'out') && waited < 600) continue;
     if (!good(v) && cands.some(good) && waited < 900) continue;
+    // Departures first: a train ready to leave by this very track keeps it (arrivals can wait
+    // out on the line; a train let in against it could lock both up).
+    // (Only where that track is the train's one way out to its line: a single usable track.)
+    const fars = new Set(L.portals.map((id) => net.V.get(id)?.far));
+    const only = (tr) => { const ex = [...(R.exitTracks.get(String(tr.plat)) || [])].filter((f) => fars.has(f)); return ex.length === 1 && ex[0] === v.far; };
+    if (st.trains.some((tr) => tr.state === 'ready' && !tr.hold && tr.waitSignal && tr.waitT > 60 && tr.to === L.id && only(tr))) continue;
     const ext = net.E.get(v.ext);
     const sid = net.secOf.get(ext.id);
     if (st.occ[sid] || st.il.sections[sid].lock) continue;
@@ -235,7 +268,13 @@ function tick(G, net, st, tr) {
   // Ready at a platform that ends at a buffer stop ahead: the train goes back the way it came.
   if (tr.state === 'ready' && tr.v === 0 && tr.depT === null && !tr.turned) {
     const a = lookAhead(net, st, tr, 400);
-    if (a.why === 'buffer') { reverse(net, tr); tr.turned = true; }
+    const wrongWay = a.why === 'buffer';
+    if (wrongWay) {
+      reverse(net, tr); tr.turned = true;
+      const b = lookAhead(net, st, tr, 400);
+      // Turned round for nothing: back as it was.
+      if (b.why !== 'signal' || (tr.to && !signalLeadsTo(net, b.signal, tr.to))) reverse(net, tr);
+    }
   }
   // Connections: the departure waits for no one unless held, but the board knows.
   const before = tr.v;

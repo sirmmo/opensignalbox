@@ -40,7 +40,8 @@ export function createEngine(G) {
       return (st) => {
         const day = opts.day || {};
         if (opts.trains) {
-          const keep = opts.trains.filter((t) => (t.arr ?? t.dep) >= st.t0 - 20 * 60 && (t.arr ?? t.dep) <= st.t1);
+          // A day may take only some operators' trains (its `feeds`, by name).
+          const keep = opts.trains.filter((t) => (t.arr ?? t.dep) >= st.t0 - 20 * 60 && (t.arr ?? t.dep) <= st.t1 && (!day.feeds || day.feeds.includes(t.brand)));
           const ids = new Set(keep.map((t) => t.id));
           return keep.map((t) => {
             const x = { ...t, delay0: t.from ? drawDelay(st, G.categories[t.cat] || G.categories.REG, st.mods.delay) : 0 };

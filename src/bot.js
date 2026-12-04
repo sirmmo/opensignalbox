@@ -68,6 +68,8 @@ function platformGoal(net, st, tr, x, claimed) {
     // It must be able to leave from there the way it is going (or the way its next service goes).
     const out = x.to ?? (x.next ? st.tt.find((y) => y.id === x.next)?.to : null);
     if (out && !net.reach.fromPlatform.get(ref)?.has(out)) return null;
+    // The timetable's platforms first; another only for a train kept waiting a quarter of an hour.
+    if (pref.length && !pref.includes(ref) && tr.waitT < 900) return null;
     let cost = 0;
     const k = pref.indexOf(ref);
     cost += k >= 0 ? k * 20 : pref.length ? 400 : 0;
