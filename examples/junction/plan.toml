@@ -1,0 +1,43 @@
+# The service plan: regional trains both ways every half hour, an intercity every hour, freight.
+[[service]]
+id = "reg"
+cat = "REG"
+from = "L1"
+to = "L4"
+every = 30
+offset = 4
+dwell = 1
+origin = "Bologna Centrale"
+dest = "Prato Centrale"
+platforms = ["2", "3"]
+numbers = [17500, 17599, 2]
+reverse = true
+offset_back = 19
+
+[[service]]
+id = "ic"
+cat = "IC"
+from = "L1"
+to = "L4"
+every = 60
+offset = 37
+stop = false
+origin = "Milano Centrale"
+dest = "Firenze S.M.N."
+numbers = [580, 599, 2]
+reverse = true
+offset_back = 52
+
+[[service]]
+id = "freight"
+cat = "MERCI"
+from = "L1"
+to = "L4"
+every = 120
+offset = 48
+stop = false
+origin = "Bologna San Donato"
+dest = "Livorno"
+numbers = [50100, 50199, 2]
+reverse = true
+offset_back = 104

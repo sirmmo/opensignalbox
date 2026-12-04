@@ -1,0 +1,39 @@
+# The Junction: OpenSignalbox's small example. Bologna San Ruffillo, a real station on the line
+# from Bologna to Florence where the high-speed line meets the old one, from OpenStreetMap (its
+# bundle, station.json, is (c) OpenStreetMap contributors, ODbL). Two hours of a weekday morning,
+# with a timetable generated from the plan below; a switch fails once in a while.
+id = "junction"
+name = "The Junction"
+version = "0.1.0"
+languages = ["en"]
+scripts = ["junction.gbx", "junction.sbx"]
+
+[sim]
+approach = 2500
+point_time = $point_time
+release_delay = 60
+
+[score]
+per_minute = 1
+stars = [-60, 0, 30]
+
+[[station]]
+id = "san-ruffillo"
+bundle = "station.json"
+plan = "plan.toml"
+
+[[day]]
+id = "morning"
+station = "san-ruffillo"
+start = "07:00"
+hours = 2
+flags = { failures = 1 }
+
+[[level]]
+id = "one"
+days = ["morning"]
+
+[[map]]
+id = "Crowd"
+decay = 0.05
+diffuse = 0.1

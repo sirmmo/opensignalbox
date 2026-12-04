@@ -1,0 +1,3 @@
+# The junction's numbers.
+point_time = 6       # seconds for points to move and lock
+fail_chance = 0.3    # chance each half hour that a switch fails

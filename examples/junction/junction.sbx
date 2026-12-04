@@ -1,0 +1,15 @@
+# A switch that fails, now and then, for twenty minutes.
+event points-fail
+    every 30
+    if day.failures is 1
+    chance $fail_chance
+    do fail points random for 20
+    do message points-failed
+end
+
+# A bonus for a clean morning.
+event clean
+    on end
+    if score greater 0
+    do score add 10 clean-shift
+end

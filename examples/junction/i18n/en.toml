@@ -1,0 +1,4 @@
+[ui]
+name = "The Junction"
+[msg]
+points-failed = "A switch has failed: send a technician (crank) or route around it."

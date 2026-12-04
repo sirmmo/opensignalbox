@@ -1,0 +1,9 @@
+# Passengers wait on the platforms (the Crowd map grows there) and in the concourse; trains take
+# them away (the engine empties a platform's Crowd as a train calls).
+unitRule platform
+    map Crowd out 4
+end
+
+unitRule concourse
+    map Crowd out 2
+end
