@@ -81,7 +81,9 @@ export function createRenderer(canvas, net, opts = {}) {
     r.resize();
     const [x0, y0, x1, y1] = r.bounds();
     const W = canvas.width; const H = canvas.height;
-    const z = Math.min((W - pad * 2 * r.dpr) / Math.max(1, x1 - x0), (H - pad * 2 * r.dpr) / Math.max(1, y1 - y0));
+    // Room for the lines' names at the sides of the panel.
+    const padX = r.mode === 'panel' ? pad + Math.min(110, W / r.dpr / 8) : pad;
+    const z = Math.min((W - padX * 2 * r.dpr) / Math.max(1, x1 - x0), (H - pad * 2 * r.dpr) / Math.max(1, y1 - y0));
     r.cam = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: Math.max(0.02, z) };
     r.minZ = r.cam.z * 0.6;
   };
@@ -117,7 +119,7 @@ export function createRenderer(canvas, net, opts = {}) {
   };
 
   /** What is under a screen point (CSS pixels): { kind, id } or null. */
-  r.hit = (cssX, cssY, ui = {}) => {
+  r.hit = (cssX, cssY, ui = {}, st = null) => {
     const sx = cssX * r.dpr; const sy = cssY * r.dpr;
     const scale = r.scale();
     const R = Math.max(16 * r.dpr, 9 * scale);

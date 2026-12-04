@@ -22,7 +22,7 @@ export function newShift(G, net, opts = {}) {
   const t0 = day.start ?? 7 * 3600; const t1 = day.end ?? t0 + 3 * 3600;
   const st = {
     v: VERSION, game: G.id, station: net.id, day: day.id || null, seed, rng: seedFrom(`${seed}|${net.id}|${day.id || ''}`),
-    t: t0, t0, t1, il: newInterlocking(net), occ: {}, foul: {}, trains: [], tt: [], done: [], log: [], out: [], cmds: [],
+    t: t0, t0, t1, il: newInterlocking(net), occ: {}, foul: {}, trains: [], tt: [], done: [], log: [], nlog: 0, cmds: [],
     ev: {}, vars: {}, flags: { ...(day.flags || {}) }, stars: day.stars || null, mods: { speed: 1, dwell: 1, delay: day.delayFactor ?? 1 }, auto: false, end: null,
     score: { total: 0, parts: {} }, stats: { added: 0, trains: 0, onTime: 0, connKept: 0, connMissed: 0, orders: 0, short: 0, skipped: 0, wrongLine: 0, refused: 0, waits: 0, cancelled: 0, exportedAv: [] },
   };
@@ -350,8 +350,8 @@ function addScore(G, st, part, n) {
 
 function log(st, k, a = {}) {
   st.log.push({ t: st.t, k, a });
+  st.nlog = (st.nlog || 0) + 1;
   if (st.log.length > 400) st.log.splice(0, st.log.length - 400);
-  st.out.push({ t: st.t, k, a });
 }
 
 // ---------------------------------------------------------------------------------------------
