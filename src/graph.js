@@ -309,7 +309,9 @@ function findPlatforms(g, osm, spec, P) {
     // 1. Tracks tagged with one of the platform's refs (or any ref when the platform has none).
     for (const h of hits) {
       const tr = g.edges.get(h.id).trackRef;
-      if (tr && (f.refs.length === 0 || f.refs.includes(tr))) { add(tr, f, h); used.add(h.id); }
+      // A track's own number is what trains call at (in Italy and in New York alike): it wins
+      // over the platform's refs, which may number the platform rather than its tracks.
+      if (tr) { add(tr, f, h); used.add(h.id); }
     }
     // Edges joined to a track already claimed by a ref take the same ref (one track, several ways).
     for (let grew = true; grew;) {
@@ -654,6 +656,27 @@ function findLines(g, osm, spec) {
     const y = gr.members.reduce((s, m) => s + m.v.y, 0) / gr.members.length;
     return { id: `L${i + 1}`, name: best || gr.members.find((m) => m.wayName)?.wayName || compass(brg), osmNames: [...count.keys()], bearing: Math.round(brg), compass: compass(brg), x, y, portals: gr.members.map((m) => m.v.id), members: gr.members };
   });
+  // Names given by the spec: { match: "text in an OSM name" | { bearing: [a, b] } | { near: [lat, lon] } | { id }, dest, name }.
+  for (const o of spec.lines || []) {
+    for (const L of lines.filter((x) => matchLine(x, o.match, g) && !x.named)) {
+      if (o.dest) L.dest = o.dest;
+      if (o.name) L.name = o.name;
+      if (o.speed) L.speedSpec = o.speed;
+      L.named = true;
+    }
+  }
+  // Lines with the same destination, near each other and heading the same way, are one line
+  // (the two tracks of a double line often carry different OSM relations).
+  for (let i = 0; i < lines.length; i++) {
+    for (let j = i + 1; j < lines.length; j++) {
+      const A = lines[i]; const B = lines[j];
+      if (!A.dest || A.dest !== B.dest || angleDiff(A.bearing, B.bearing) > 45 || dist([A.x, A.y], [B.x, B.y]) > 500) continue;
+      A.members.push(...B.members); A.portals.push(...B.portals);
+      A.x = A.members.reduce((s, m) => s + m.v.x, 0) / A.members.length; A.y = A.members.reduce((s, m) => s + m.v.y, 0) / A.members.length;
+      lines.splice(j, 1); j--;
+    }
+  }
+  lines.forEach((L, i) => { L.id = `L${i + 1}`; delete L.named; });
   // Which way each track of a line runs: tagged, or by the side of the road trains keep to.
   for (const L of lines) {
     const ux = L.members[0].out;
@@ -676,13 +699,9 @@ function findLines(g, osm, spec) {
       g.vertices.get(m.v.id).line = L.id;
     }
     // Speed on the line: the fastest tagged on its tracks at the edge, or the spec's.
-    L.speed = Math.max(...L.members.map((m) => m.e.speed || 0)) || spec.lineSpeed;
+    L.speed = L.speedSpec || Math.max(...L.members.map((m) => m.e.speed || 0)) || spec.lineSpeed;
+    delete L.speedSpec;
     delete L.members;
-  }
-  // Names given by the spec: { match: "text in an OSM name" | { bearing: [a, b] } | { near: [lat, lon] }, name, ... }
-  for (const o of spec.lines || []) {
-    const hit = lines.filter((L) => matchLine(L, o.match, g));
-    for (const L of hit) Object.assign(L, { ...o, match: undefined, id: L.id, portals: L.portals, x: L.x, y: L.y });
   }
   return lines;
 }
@@ -690,10 +709,13 @@ function findLines(g, osm, spec) {
 function matchLine(L, m, g) {
   if (!m) return false;
   if (typeof m === 'string') return L.osmNames.some((n) => n.includes(m)) || L.name.includes(m);
-  if (m.bearing) { const [a, b] = m.bearing; return a <= b ? L.bearing >= a && L.bearing <= b : L.bearing >= a || L.bearing <= b; }
-  if (m.near) { const [x, y] = g.proj.fwd(m.near[0], m.near[1]); return dist([x, y], [L.x, L.y]) < (m.radius || 150); }
-  if (m.id) return L.id === m.id;
-  return false;
+  // Every key given must match: name (in an OSM line name), bearing [a, b], compass, near [lat, lon], id.
+  if (m.name && !(L.osmNames.some((n) => n.includes(m.name)) || L.name.includes(m.name))) return false;
+  if (m.bearing) { const [a, b] = m.bearing; if (!(a <= b ? L.bearing >= a && L.bearing <= b : L.bearing >= a || L.bearing <= b)) return false; }
+  if (m.compass && L.compass !== m.compass) return false;
+  if (m.near) { const [x, y] = g.proj.fwd(m.near[0], m.near[1]); if (dist([x, y], [L.x, L.y]) >= (m.radius || 150)) return false; }
+  if (m.id && L.id !== m.id) return false;
+  return true;
 }
 
 export { simplify };

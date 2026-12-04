@@ -17,6 +17,31 @@ export function makeNetwork(bundle, opts = {}) {
   const lines = bundle.lines.map((L) => ({ ...L, portals: L.portals.slice() }));
   const net = { id: bundle.id, name: bundle.name, V, E, lines, platforms: bundle.platforms.map((p) => ({ ...p })), signals: bundle.signals.map((s) => ({ ...s })), speeds, bundle };
 
+  // No sharp turns through points: a transition between two legs must run more or less
+  // straight (OSM's geometry sometimes makes a toe look like a branch).
+  const heading = (e, vid) => {
+    const p = e.a === vid ? e.pts : [...e.pts].reverse();
+    let i = 1; let dx = 0; let dy = 0;
+    while (i < p.length) { dx = p[i][0] - p[0][0]; dy = p[i][1] - p[0][1]; if (dx * dx + dy * dy > 64) break; i++; }
+    const l = Math.sqrt(dx * dx + dy * dy) || 1;
+    return [dx / l, dy / l];
+  };
+  for (const v of V.values()) {
+    if (v.legs.length === 2) {
+      // Two legs leaving the same way (a switch whose toe OSM left out): no way through.
+      const [h1, h2] = v.legs.map((id) => heading(E.get(id), v.id));
+      if (h1[0] * h2[0] + h1[1] * h2[1] > -0.34) { v.trans = []; v.cusp = true; }
+      continue;
+    }
+    if (v.legs.length < 3) continue;
+    const hs = v.legs.map((id) => heading(E.get(id), v.id));
+    const keep = v.trans.filter(([i, j]) => hs[i][0] * hs[j][0] + hs[i][1] * hs[j][1] < -0.34);
+    if (keep.length && keep.length < v.trans.length) {
+      if (v.kind === 'switch') { const k = v.trans.findIndex(([i, j]) => !keep.some(([a, b]) => a === i && b === j)); if (k === 0) { v.trans = keep; v.normal = keep[0][1]; } else v.trans = keep; }
+      else v.trans = keep;
+      if (v.trans.length === 1) v.kind = 'plain-ish';
+    }
+  }
   // Line approaches: a straight virtual edge out of each portal, on the bearing of the track.
   let vid = Math.min(0, ...V.keys()) - 1;
   let eid = Math.max(0, ...E.keys()) + 1;
@@ -29,7 +54,7 @@ export function makeNetwork(bundle, opts = {}) {
       let dx = p.x - q[0]; let dy = p.y - q[1];
       const l = Math.sqrt(dx * dx + dy * dy) || 1; dx /= l; dy /= l;
       const far = { id: vid--, x: p.x + dx * approach, y: p.y + dy * approach, kind: 'end', legs: [], trans: [], lineEnd: true, line: L.id, portalOf: pid };
-      const ext = { id: eid++, a: pid, b: far.id, pts: [[p.x, p.y], [far.x, far.y]], len: approach, speed: Math.min(L.speed || speeds.line, opts.lineSpeedCap || 999), virtual: true, line: L.id, portal: pid };
+      const ext = { id: eid++, a: pid, b: far.id, pts: [[p.x, p.y], [far.x, far.y]], len: approach, speed: Math.max(80, Math.min(L.speed || speeds.line, opts.lineSpeedCap || 999)), virtual: true, line: L.id, portal: pid };
       V.set(far.id, far);
       E.set(ext.id, ext);
       far.legs.push(ext.id);
@@ -86,7 +111,83 @@ export function makeNetwork(bundle, opts = {}) {
   net.routeById = new Map(net.routes.map((r) => [r.id, r]));
   net.routesFrom = new Map();
   for (const r of net.routes) { const l = net.routesFrom.get(r.from) || []; l.push(r); net.routesFrom.set(r.from, l); }
+  net.reach = computeReach(net);
   return net;
+}
+
+/**
+ * Where trains can go, whatever the state: from each line, the platforms it can reach (without
+ * running along another platform first) and the lines it can run straight through to; from each
+ * platform, the lines it can leave by (either way, a train may turn back at a platform).
+ */
+export function computeReach(net) {
+  const exits = new Map();
+  // A platform's exits: from each end outwards along plain track, the first signal facing out.
+  for (const p of net.platforms) {
+    const out = [];
+    for (const end of p.ends) {
+      let at = end; let eid = p.edges.find((id) => { const e = net.E.get(id); return e.a === end || e.b === end; });
+      for (let i = 0; i < 40 && eid !== undefined; i++) {
+        const e = net.E.get(eid); const w = at;
+        const s = net.signalAt.get(`${w}|${eid}`);
+        if (s && (i === 0 || !p.edges.includes(eid))) { out.push(s.id); break; }
+        const v = net.V.get(w);
+        if (!v || v.legs.length !== 2) break;
+        const next = v.legs.find((id) => id !== eid);
+        if (next === undefined) break;
+        const ne = net.E.get(next);
+        at = otherEnd(ne, w); eid = next;
+      }
+    }
+    exits.set(String(p.ref), [...new Set([...out, ...net.signals.filter((s) => p.edges.includes(s.from)).map((s) => s.id)])]);
+  }
+  const bfs = (starts, stopAtPlatform) => {
+    const plats = new Set(); const lines = new Set(); const seen = new Set(starts); const q = [...starts];
+    while (q.length) {
+      const sid = q.shift();
+      for (const r of net.routesFrom.get(sid) || []) {
+        if (r.to.kind === 'line') { lines.add(r.line); }
+        if (r.into !== undefined) { plats.add(String(r.into)); if (stopAtPlatform) continue; }
+        if (r.to.kind === 'signal' && !seen.has(r.to.id)) { seen.add(r.to.id); q.push(r.to.id); }
+      }
+    }
+    return { plats, lines };
+  };
+  const entry = new Map(); const portal = new Map();
+  for (const L of net.lines) {
+    const sigs = [];
+    for (const pid of L.portals) {
+      const before = sigs.length;
+      const p = net.V.get(pid);
+      if (!p) continue;
+      // Inwards from the portal along plain track to the first signal facing in.
+      let at = pid; let eid = p.legs.find((id) => !net.E.get(id).virtual);
+      for (let i = 0; i < 60 && eid !== undefined; i++) {
+        const e = net.E.get(eid); const w = otherEnd(e, at);
+        const s = net.signalAt.get(`${w}|${eid}`);
+        if (s) { sigs.push(s.id); break; }
+        const v = net.V.get(w);
+        if (v.legs.length !== 2) break;
+        at = w; eid = v.legs.find((id) => id !== eid);
+      }
+      if (sigs.length > before) { const b = bfs([sigs[sigs.length - 1]], true); const t = bfs([sigs[sigs.length - 1]], false); portal.set(pid, { sig: sigs[sigs.length - 1], plats: b.plats, through: t.lines }); }
+    }
+    entry.set(L.id, sigs);
+  }
+  const toPlatforms = new Map(); const through = new Map(); const fromPlatform = new Map();
+  for (const L of net.lines) {
+    toPlatforms.set(L.id, bfs(entry.get(L.id), true).plats);
+    through.set(L.id, bfs(entry.get(L.id), false).lines);
+  }
+  for (const [ref, sigs] of exits) fromPlatform.set(ref, bfs(sigs, false).lines);
+  return { entry, exits, toPlatforms, through, fromPlatform, portal };
+}
+
+/** Platforms a train from line `a` can stop at and then leave by line `b` (null: ends there). */
+export function platformsBetween(net, a, b) {
+  const R = net.reach;
+  const ps = a ? [...(R.toPlatforms.get(a) || [])] : net.platforms.map((p) => String(p.ref));
+  return ps.filter((ref) => b === null || b === undefined || R.fromPlatform.get(ref)?.has(b));
 }
 
 /** The next edge after arriving at vertex `u` by edge `eid`, with the points as they lie (state). */
@@ -95,7 +196,7 @@ export function nextEdge(net, u, eid, pos) {
   if (!v || v.kind === 'end') return null;
   const i = v.legs.indexOf(eid);
   if (i < 0) return null;
-  if (v.legs.length === 2) return v.legs[1 - i];
+  if (v.legs.length === 2) return v.trans.length ? v.legs[1 - i] : null;
   // Points: the transition they are set to, if it includes the leg we come from.
   if (v.kind === 'crossing') {
     const t = v.trans.find(([a, b]) => a === i || b === i);

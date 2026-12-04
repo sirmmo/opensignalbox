@@ -50,7 +50,7 @@ export function generate(st, plan, t0, t1, opts = {}) {
   const byId = new Map();
   for (const sv of plan.services || []) {
     const dirs = [sv];
-    if (sv.reverse) dirs.push({ ...sv, id: `${sv.id}-r`, from: sv.to ?? null, to: sv.from ?? null, origin: sv.dest, dest: sv.origin, offset: sv.offset_back ?? ((sv.offset ?? 0) + (sv.every ?? 60) / 2), numbers: sv.numbers_back || (sv.numbers ? [sv.numbers[0] + 1, sv.numbers[1], sv.numbers[2] || 2] : null), reverse: false });
+    if (sv.reverse) dirs.push({ ...sv, id: `${sv.id}-r`, from: sv.to ?? null, to: sv.from ?? null, origin: sv.dest, dest: sv.origin, platforms: sv.platforms_back || sv.platforms, offset: sv.offset_back ?? ((sv.offset ?? 0) + (sv.every ?? 60) / 2), numbers: sv.numbers_back || (sv.numbers ? [sv.numbers[0] + 1, sv.numbers[1], sv.numbers[2] || 2] : null), reverse: false });
     for (const d of dirs) {
       const every = (d.every ?? 60) * 60;
       const first = ((d.offset ?? 0) * 60) % every;
@@ -113,34 +113,48 @@ function connections(trains, rules) {
 /** A plan for any station: services between lines that face each other, turnbacks at a terminus. */
 export function autoPlan(net, opts = {}) {
   const lines = net.lines.filter((L) => L.portals.length);
+  const R = net.reach;
+  const between = (a, b) => [...(R.toPlatforms.get(a) || [])].filter((ref) => R.fromPlatform.get(ref)?.has(b));
   const services = [];
-  const plats = net.platforms.map((p) => String(p.ref));
   const pairs = [];
   for (let i = 0; i < lines.length; i++) {
     for (let j = i + 1; j < lines.length; j++) {
-      const d = Math.abs(((lines[i].bearing - lines[j].bearing) % 360 + 540) % 360 - 180);
-      if (d < 70) pairs.push([lines[i], lines[j], d]);
+      const A = lines[i]; const B = lines[j];
+      const opposite = Math.abs(((A.bearing - B.bearing) % 360 + 360) % 360 - 180) < 70;
+      if (!opposite) continue;
+      const ab = between(A.id, B.id); const ba = between(B.id, A.id);
+      const thru = R.through.get(A.id)?.has(B.id) && R.through.get(B.id)?.has(A.id);
+      if (!ab.length || !ba.length) { if (thru) pairs.push({ A, B, ab: [], ba: [], thru: true }); continue; }
+      pairs.push({ A, B, ab, ba, thru, w: Math.min(ab.length, ba.length) + A.portals.length + B.portals.length });
     }
   }
-  pairs.sort((a, b) => a[2] - b[2] || (b[0].portals.length + b[1].portals.length) - (a[0].portals.length + a[1].portals.length));
-  const busy = Math.max(1, Math.min(4, Math.round(plats.length / 2)));
-  let k = 0;
+  pairs.sort((a, b) => (b.w || 0) - (a.w || 0));
   const name = (L) => L.dest || L.name;
-  for (const [a, b] of pairs.slice(0, 3)) {
-    const fast = a.speed >= 160 || b.speed >= 160;
-    services.push({ id: `reg${k}`, cat: 'REG', from: a.id, to: b.id, every: Math.max(20, 60 / busy), offset: 7 + k * 11, dwell: 1, origin: name(a), dest: name(b), reverse: true, offset_back: 21 + k * 11, numbers: [2000 + k * 200, 2199 + k * 200, 2] });
-    if (fast) services.push({ id: `av${k}`, cat: 'AV', from: a.id, to: b.id, every: 60, offset: 15 + k * 5, dwell: 2, origin: name(a), dest: name(b), reverse: true, offset_back: 44 + k * 5, numbers: [9500 + k * 40, 9539 + k * 40, 2] });
-    else services.push({ id: `ic${k}`, cat: 'IC', from: a.id, to: b.id, every: 120, offset: 33 + k * 7, dwell: 2, origin: name(a), dest: name(b), reverse: true, offset_back: 93 + k * 7, numbers: [600 + k * 40, 639 + k * 40, 2] });
-    services.push({ id: `fr${k}`, cat: 'MERCI', from: a.id, to: b.id, every: 120, offset: 51 + k * 13, stop: false, origin: name(a), dest: name(b), reverse: true, offset_back: 111 + k * 13, numbers: [50000 + k * 100, 50099 + k * 100, 2] });
+  let k = 0;
+  const used = new Set();
+  for (const pr of pairs.filter((p) => p.ab.length).slice(0, 4)) {
+    const { A, B } = pr;
+    used.add(A.id); used.add(B.id);
+    const fast = A.speed >= 160 || B.speed >= 160;
+    const every = k === 0 ? 30 : 60;
+    services.push({ id: `reg${k}`, cat: 'REG', from: A.id, to: B.id, every, offset: 7 + k * 11, dwell: 1, origin: name(A), dest: name(B), platforms: pr.ab, platforms_back: pr.ba, reverse: true, offset_back: 21 + k * 11, numbers: [2000 + k * 200, 2199 + k * 200, 2] });
+    services.push({ id: `${fast ? 'av' : 'ic'}${k}`, cat: fast ? 'AV' : 'IC', from: A.id, to: B.id, every: fast ? 60 : 120, offset: 15 + k * 5, dwell: 2, origin: name(A), dest: name(B), platforms: pr.ab, platforms_back: pr.ba, reverse: true, offset_back: 44 + k * 5, numbers: fast ? [9500 + k * 40, 9539 + k * 40, 2] : [600 + k * 40, 639 + k * 40, 2] });
+    if (k < 2) services.push({ id: `fr${k}`, cat: 'MERCI', from: A.id, to: B.id, every: 120, offset: 51 + k * 13, stop: false, origin: name(A), dest: name(B), reverse: true, offset_back: 111 + k * 13, numbers: [50000 + k * 100, 50099 + k * 100, 2] });
     k++;
   }
-  // Lines facing no other: a terminus (or a branch). Trains come in and turn back.
-  const paired = new Set(pairs.slice(0, 3).flatMap(([a, b]) => [a.id, b.id]));
+  // Through lines with no platform between them: fast trains passing.
+  for (const pr of pairs.filter((p) => !p.ab.length && p.thru).slice(0, 2)) {
+    services.push({ id: `pass${k}`, cat: 'AV', from: pr.A.id, to: pr.B.id, every: 60, offset: 25 + k * 7, stop: false, origin: name(pr.A), dest: name(pr.B), reverse: true, offset_back: 55 + k * 7, numbers: [9600 + k * 40, 9639 + k * 40, 2] });
+    k++;
+  }
+  // Lines that reach platforms and can leave the same way: trains come in and turn back.
   for (const L of lines) {
-    if (paired.has(L.id)) continue;
-    const every = pairs.length ? 60 : Math.max(10, Math.round(40 / Math.max(1, plats.length / 3)));
-    services.push({ id: `in${L.id}`, cat: 'REG', from: L.id, to: null, every, offset: 3 + k * 7, dwell: 4, origin: name(L), dest: net.name, turn: `out${L.id}`, turn_min: 12, numbers: [3000 + k * 100, 3099 + k * 100, 2] });
-    services.push({ id: `out${L.id}`, cat: 'REG', from: null, to: L.id, every, offset: 3 + k * 7 + 16, origin: net.name, dest: name(L), numbers: [3001 + k * 100, 3099 + k * 100, 2] });
+    if (used.has(L.id) && pairs.length) continue;
+    const ps = between(L.id, L.id);
+    if (!ps.length) continue;
+    const every = Math.max(10, Math.round(60 / Math.max(1, Math.min(4, ps.length / 2))));
+    services.push({ id: `in${L.id}`, cat: 'REG', from: L.id, to: null, every, offset: 3 + k * 7, dwell: 4, origin: name(L), dest: net.name, turn: `out${L.id}`, turn_min: 12, platforms: ps, numbers: [3000 + k * 100, 3099 + k * 100, 2] });
+    services.push({ id: `out${L.id}`, cat: 'REG', from: null, to: L.id, every, offset: 3 + k * 7 + 16, origin: net.name, dest: name(L), platforms: ps, numbers: [3001 + k * 100, 3099 + k * 100, 2] });
     k++;
   }
   void opts;

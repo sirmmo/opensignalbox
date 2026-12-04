@@ -17,6 +17,7 @@ import { generate, autoPlan, drawDelay } from './timetable.js';
 import { fingerprint } from './fingerprint.js';
 import { makeTexts } from './i18n.js';
 import { trainShape } from './trains.js';
+import { parseGtfs, gtfsTrains } from './gtfs.js';
 
 export { loadGame, GameError } from './game.js';
 export { buildStation } from './bundle.js';
@@ -39,12 +40,41 @@ export function createEngine(G) {
       return (st) => {
         const day = opts.day || {};
         if (opts.trains) {
-          return opts.trains.filter((t) => (t.arr ?? t.dep) >= st.t0 - 20 * 60 && (t.arr ?? t.dep) <= st.t1)
-            .map((t) => ({ ...t, delay0: t.from ? drawDelay(st, G.categories[t.cat] || G.categories.REG, st.mods.delay) : 0 }));
+          const keep = opts.trains.filter((t) => (t.arr ?? t.dep) >= st.t0 - 20 * 60 && (t.arr ?? t.dep) <= st.t1);
+          const ids = new Set(keep.map((t) => t.id));
+          return keep.map((t) => {
+            const x = { ...t, delay0: t.from ? drawDelay(st, G.categories[t.cat] || G.categories.REG, st.mods.delay) : 0 };
+            if (x.prev && !ids.has(x.prev)) delete x.prev;
+            if (x.next && !ids.has(x.next)) x.next = null;
+            return x;
+          });
         }
         const plan = opts.plan || autoPlan(net);
         return generate(st, plan, st.t0, st.t1, { categories: G.categories, delayFactor: day.delayFactor ?? 1, density: day.density });
       };
+    },
+    /**
+     * A station's trains from its GTFS feeds ([[station.feed]] in game.toml): read(path) gives a
+     * file's text. Each feed: { dir, stops, line (every train comes and goes by it), cat, operator }.
+     */
+    async gtfs(S, net, read) {
+      const out = [];
+      for (const f of S.feed || []) {
+        const files = {};
+        for (const n of ['agency.txt', 'stops.txt', 'routes.txt', 'trips.txt', 'stop_times.txt', 'calendar.txt', 'calendar_dates.txt']) {
+          try { files[n] = await read(`${f.dir}${n}`); } catch { /* optional files */ }
+        }
+        const feed = parseGtfs(files);
+        const trains = gtfsTrains(feed, { stops: f.stops, date: S.date, net, centre: net.bundle.centre, category: () => f.cat || 'COM' });
+        for (const t of trains) {
+          if (f.line) { if (t.from) t.from = f.line; if (t.to) t.to = f.line; }
+          t.brand = f.operator || ''; t.id = `${f.operator || 'g'}:${t.id}`;
+          if (t.next) t.next = `${f.operator || 'g'}:${t.next}`;
+          if (t.prev) t.prev = `${f.operator || 'g'}:${t.prev}`;
+          out.push(t);
+        }
+      }
+      return out.sort((a, b) => (a.arr ?? a.dep) - (b.arr ?? b.dep));
     },
     newShift(net, opts = {}) {
       return newShift(G, net, { ...opts, timetable: opts.timetable || engine.timetable(net, opts) });

@@ -46,7 +46,8 @@ export function lookAhead(net, st, tr, max) {
     // The planned stop: the far end of the platform we are running along.
     if (tr.wantStop && !tr.stopped) {
       const p = net.platformByEdge.get(e.id);
-      if (p && p.ends.includes(u)) return { stop: d - (tr.stopMargin ?? 6), why: 'platform', limits, platform: p.ref };
+      // The far end of the platform, or a signal standing inside it (when it ends at points).
+      if (p && (p.ends.includes(u) || net.signalAt.has(`${u}|${e.id}`))) return { stop: d - (tr.stopMargin ?? 8), why: 'platform', limits, platform: p.ref };
     }
     if (d > max) return { stop: Infinity, why: 'clear', limits };
     // A signal facing us at u.

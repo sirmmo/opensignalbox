@@ -14,7 +14,7 @@ import { check } from './interlocking.js';
 
 /** The bot's commands for this second. */
 export function decide(G, net, st, opts = {}) {
-  const o = { lookahead: 2600, maxDepth: 5, maxHold: G.botMaxHold ?? 6, ...opts };
+  const o = { lookahead: 2600, maxDepth: 10, maxHold: G.botMaxHold ?? 6, ...opts };
   const out = [];
   const cats = G.categories;
   const order = [...st.trains].sort((a, b) => ((cats[b.cat]?.weight ?? 1) - (cats[a.cat]?.weight ?? 1)) || (a.spawnT ?? 0) - (b.spawnT ?? 0));
@@ -35,7 +35,7 @@ export function decide(G, net, st, opts = {}) {
     if (!chain) continue;
     const into = chain.map((id) => net.routeById.get(id)).find((r) => r.into !== undefined)?.into;
     if (into !== undefined && wantPlatform) claimed.add(String(into));
-    out.push({ t: 'route', ids: chain });
+    out.push({ t: 'route', ids: chain, train: tr.id });
     // One train at a time per call keeps conflicts between its own choices out.
     if (out.length >= 3) break;
   }
@@ -65,9 +65,9 @@ function platformGoal(net, st, tr, x, claimed) {
     if (busy.has(ref) || claimed.has(ref)) return null;
     const p = net.platformByRef.get(ref);
     if (!p) return null;
-    // A route ends at the platform's far signal (or its buffer stop): the train stops along it.
-    const last = r.sections[r.sections.length - 1];
-    if (!p.sections.includes(last)) return null;
+    // It must be able to leave from there the way it is going (or the way its next service goes).
+    const out = x.to ?? (x.next ? st.tt.find((y) => y.id === x.next)?.to : null);
+    if (out && !net.reach.fromPlatform.get(ref)?.has(out)) return null;
     let cost = 0;
     const k = pref.indexOf(ref);
     cost += k >= 0 ? k * 20 : pref.length ? 400 : 0;
