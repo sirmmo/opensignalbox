@@ -328,6 +328,7 @@ function drawPanel(r, ctx, st, ui) {
   // Lines: their names at the ends of the approaches, and the trains coming in.
   ctx.font = `600 ${Math.max(10 * r.dpr, Math.min(16 * r.dpr, 6 * z))}px ui-sans-serif, system-ui, "DejaVu Sans", sans-serif`;
   const done = new Set();
+  const labels = [];
   for (const L of net.lines) {
     const name = ui.names?.[L.id] || L.dest || L.name;
     let first = true;
@@ -344,7 +345,14 @@ function drawPanel(r, ctx, st, ui) {
         const right = sx > r.toScreen(...[(r.net.bundle.schematic.bbox[0] + r.net.bundle.schematic.bbox[2]) / 2, 0])[0];
         ctx.textAlign = right ? 'left' : 'right';
         ctx.fillStyle = '#e8dfc2';
-        ctx.fillText(`${right ? '' : '◂ '}${name}${right ? ' ▸' : ''}`, sx + (right ? 9 : -9) * r.dpr, sy - 9 * r.dpr);
+        // Two lines leaving side by side: their names one under the other, not over each other.
+        const text = `${right ? '' : '◂ '}${name}${right ? ' ▸' : ''}`;
+        const tw = ctx.measureText(text).width; const lh = Math.max(10 * r.dpr, Math.min(16 * r.dpr, 6 * z)) + 3 * r.dpr;
+        const lx = sx + (right ? 9 : -9) * r.dpr; const x0 = right ? lx : lx - tw;
+        let ly = sy - 9 * r.dpr;
+        for (let k = 0; k < 6 && labels.some((q) => q.x0 < x0 + tw && x0 < q.x1 && Math.abs(q.y - ly) < lh); k++) ly += lh;
+        labels.push({ x0, x1: x0 + tw, y: ly });
+        ctx.fillText(text, lx, ly);
       }
       first = false;
     }

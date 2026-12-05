@@ -31,6 +31,15 @@ const C = {
   route: 'rgba(242,200,75,0.55)', clear: 'rgba(95,224,138,0.55)', occ: 'rgba(255,77,61,0.25)', label: '#3a362e',
 };
 const GLASS = 0.34;
+const SKY = [[1, [255, 255, 255]], [0.62, [250, 222, 190]], [0.3, [168, 150, 178]], [0, [78, 90, 140]]];
+/** The multiply colour of the light level (1 day .. 0 night). */
+export function sky(light) {
+  for (let i = 1; i < SKY.length; i++) {
+    const [l0, c0] = SKY[i - 1]; const [l1, c1] = SKY[i];
+    if (light >= l1) { const t = (light - l1) / (l0 - l1); return c0.map((v, k) => Math.round(c1[k] + (v - c1[k]) * t)); }
+  }
+  return SKY[SKY.length - 1][1];
+}
 
 /** A station view on a canvas, for a network (network.js) whose bundle has a scene. */
 export function createStationView(canvas, net, opts = {}) {
@@ -96,9 +105,11 @@ export function createStationView(canvas, net, opts = {}) {
   };
   r.bounds = () => {
     // The platforms and a margin around them (and the bands of the lower levels).
+    // (The platforms of the lower levels are in their bands already: the bands' long approach
+    // tunnels are left to panning.)
     let u0 = Infinity; let u1 = -Infinity; let v0 = Infinity; let v1 = -Infinity;
     for (const P of geo.values()) for (const [x, y] of P.pts) { const [u, v] = toAxis(x, y); u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
-    for (const L of sc.levels || []) { u0 = Math.min(u0, L.band[0]); v0 = Math.min(v0, L.band[1]); u1 = Math.max(u1, L.band[2]); v1 = Math.max(v1, L.band[3]); }
+    for (const L of sc.levels || []) { v0 = Math.min(v0, L.band[1] + 20); v1 = Math.max(v1, L.band[3] - 20); }
     if (!Number.isFinite(u0)) { u0 = -300; u1 = 300; v0 = -100; v1 = 100; }
     const mu = Math.max(60, (u1 - u0) * 0.08); const mv = 30;
     return [u0 - mu, v0 - mv, u1 + mu, v1 + mv];
@@ -397,7 +408,7 @@ export function createStationView(canvas, net, opts = {}) {
     const g = off(); g.width = g.height = 64;
     const x = g.getContext('2d');
     const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-    gr.addColorStop(0, 'rgba(255,236,190,0.95)'); gr.addColorStop(0.25, 'rgba(255,214,150,0.45)'); gr.addColorStop(1, 'rgba(255,200,120,0)');
+    gr.addColorStop(0, 'rgba(255,240,200,1)'); gr.addColorStop(0.12, 'rgba(255,224,170,0.7)'); gr.addColorStop(0.4, 'rgba(255,205,140,0.18)'); gr.addColorStop(1, 'rgba(255,200,120,0)');
     x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
     return g;
   })();
@@ -406,16 +417,24 @@ export function createStationView(canvas, net, opts = {}) {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, h);
     const toS = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
     const k = zc * r.dpr;
-    // Lamps along the platforms, every 15 metres; the station buildings' windows; street lamps.
+    // The platforms lit: a warm pool over each, and a row of lamps; the station buildings'
+    // windows; the street lamps.
+    ctx.setTransform(...m);
+    ctx.fillStyle = 'rgba(255,214,150,0.30)'; ctx.strokeStyle = 'rgba(255,214,150,0.30)';
+    for (const o of S.platforms) {
+      if (o.p) { ctx.beginPath(); flatPath(ctx, o.f, true, o.sh); ctx.fill(); } else { ctx.lineWidth = 5; ctx.beginPath(); flatPath(ctx, o.f, false, o.sh); ctx.stroke(); }
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 0.55;
     for (const P of geo.values()) {
-      for (let s = 6; s < P.len; s += 15) {
-        const [x, y] = toS(...onPlatform(P, s, 3.4));
+      for (let s = 8; s < P.len; s += 20) {
+        const [x, y] = toS(...onPlatform(P, s, (P.w0 + P.w1) / 2));
         if (x < -50 || y < -50 || x > w + 50 || y > h + 50) continue;
-        const R = Math.max(5, 8 * k);
+        const R = Math.max(2.5, 4.5 * k);
         ctx.drawImage(glow, x - R, y - R, 2 * R, 2 * R);
       }
     }
-    ctx.globalAlpha = 0.3;
+    ctx.globalAlpha = 0.22;
     for (const o of S.roads) {
       if (o.c > 2) continue;
       let acc = 0;
@@ -424,7 +443,7 @@ export function createStationView(canvas, net, opts = {}) {
         for (let s = (30 - acc % 30); s < l; s += 30) {
           const t = s / l; const [x, y] = toS(o.f[i - 2] + (o.f[i] - o.f[i - 2]) * t, o.f[i - 1] + (o.f[i + 1] - o.f[i - 1]) * t);
           if (x < -40 || y < -40 || x > w + 40 || y > h + 40) continue;
-          const R = Math.max(4, 8 * k); ctx.drawImage(glow, x - R, y - R, 2 * R, 2 * R);
+          const R = Math.max(3, 6 * k); ctx.drawImage(glow, x - R, y - R, 2 * R, 2 * R);
         }
         acc += l;
       }
@@ -707,7 +726,7 @@ export function createStationView(canvas, net, opts = {}) {
       const pal = ['#2f3e5c', '#7a2f2f', '#3d5a3a', '#5b4a7a', '#2b2b2b', '#8a6a3a', '#a0473a', '#35606e'];
       ctx.globalAlpha = 1;
       // Seen from above: shoulders in the colour of their coat, and at close range a head.
-      const round = zc >= 4;
+      const round = zc >= 7;
       for (let c = 0; c < pal.length; c++) {
         ctx.fillStyle = pal[c]; ctx.beginPath();
         for (let i = c; i < n; i += pal.length) {
@@ -717,7 +736,7 @@ export function createStationView(canvas, net, opts = {}) {
         }
         ctx.fill();
       }
-      if (zc >= 6) {
+      if (zc >= 9) {
         for (const [col, k0] of [['#3b2a20', 0], ['#c9a27a', 1], ['#e0c8a0', 2]]) {
           ctx.fillStyle = col; ctx.beginPath();
           for (let i = k0; i < n; i += 3) { if (buf[i * 4 + 3] < 1) continue; const x = buf[i * 4]; const y = buf[i * 4 + 1]; ctx.moveTo(x + sz * 0.24, y); ctx.arc(x, y, sz * 0.24, 0, Math.PI * 2); }
@@ -739,11 +758,11 @@ export function createStationView(canvas, net, opts = {}) {
     // Night: the picture darkened, then the lights.
     const light = ui.light ?? 1;
     if (light < 0.98) {
-      const d = 1 - light;
+      // The sky's colour over the station: golden in the last hour of the sun, violet at dusk,
+      // deep blue at night.
       ctx.globalCompositeOperation = 'multiply';
-      const R = Math.round(255 - d * 200); const G = Math.round(255 - d * 190); const B = Math.round(255 - d * 140);
+      const [R, G, B] = sky(light);
       ctx.fillStyle = `rgb(${R},${G},${B})`; ctx.fillRect(0, 0, W, H);
-      if (light > 0.25 && light < 0.8) { ctx.fillStyle = `rgba(255,170,110,${(0.25 - Math.abs(light - 0.52)) * 0.6})`; ctx.globalCompositeOperation = 'soft-light'; ctx.fillRect(0, 0, W, H); }
       ctx.globalCompositeOperation = 'lighter';
       const lampA = Math.max(0, Math.min(1, (0.55 - light) * 2.5));
       if (pl && lampA > 0) { ctx.globalAlpha = lampA * 0.7; ctx.drawImage(layers.lamps, pl.X, pl.Y, pl.w, pl.h); }
@@ -761,11 +780,11 @@ export function createStationView(canvas, net, opts = {}) {
     const fog = ui.fog || 0;
     if (fog > 0) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.fillStyle = `rgba(214,219,222,${0.5 * fog})`; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = `rgba(214,219,222,${0.38 * fog})`; ctx.fillRect(0, 0, W, H);
       const tt = (st?.t || 0) / 40;
       for (let i = 0; i < 7; i++) {
         const x = ((i * 0.37 + tt * 0.013 * (1 + i % 3)) % 1.4 - 0.2) * W; const y = ((i * 0.61) % 1) * H; const R = Math.max(W, H) * (0.25 + (i % 3) * 0.1);
-        const g = ctx.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, `rgba(225,229,232,${0.35 * fog})`); g.addColorStop(1, 'rgba(225,229,232,0)');
+        const g = ctx.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, `rgba(225,229,232,${0.28 * fog})`); g.addColorStop(1, 'rgba(225,229,232,0)');
         ctx.fillStyle = g; ctx.fillRect(x - R, y - R, 2 * R, 2 * R);
       }
     }
