@@ -15,7 +15,7 @@ trains, its crowds, its announcer (Binario XVI's).
 - **Binario XVI:** a shift at Bologna Centrale ends with a code that sets the board of a journey
   in [Binario XVI](https://ingmmo.com/binario-xvi/).
 
-![The map view: the station's real geometry from OpenStreetMap, the trains on it](img/map.png)
+![The station view: Milano Centrale's platforms from OpenStreetMap at dusk, the trains of their real length, the departures board](img/station.png)
 
 The game folder (`game/`) shows every convention of this site in use: the categories and the
 career in TOML, the service plans, the disturbances as event scripts, the passengers as GlassBox
