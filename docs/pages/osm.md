@@ -1,8 +1,8 @@
 # Stations from OpenStreetMap
 
-A station starts as one Overpass query and ends as a **bundle**: plain JSON with the track graph,
-the platforms, the signals, the lines, the panel's diagram, the map's geometry and a report on the
-data's quality. Games ship bundles for their curated stations (built once, offline) and may build
+A station starts as one Overpass query (two, for the station view's surroundings) and ends as a
+**bundle**: plain JSON with the track graph, the platforms, the signals, the lines, the panel's
+diagram, the station view's scene and a report on the data's quality. Games ship bundles for their curated stations (built once, offline) and may build
 others live in the browser.
 
 ## The query
@@ -14,6 +14,14 @@ caller; requests carry a generic User-Agent (no personal address) and back off e
 the server is busy.
 
 <!-- query -->
+
+A second query asks for the **surroundings** the [station view](station-view.html) draws, within a
+smaller radius (650 to 700 m): buildings and their parts, roofs and canopies, shelters, roads and
+squares (`surroundingsQuery`, or `stationQuery(lat, lon, radius, { around })` for both in one).
+Games cache the two answers apart, so rebuilding a bundle for its drawing never changes the
+network its shifts run on.
+
+<!-- around -->
 
 ## The tags it reads
 
@@ -29,6 +37,18 @@ They are the ones [OpenRailwayMap](https://www.openrailwaymap.org/) draws:
 | `railway=platform`, `public_transport=platform` + `train=yes`, `railway=platform_edge` | platforms, their `ref` ("2;3", "16/17", "1-2") |
 | `railway=station|halt`, `public_transport=stop_area` | which platforms are the station's (and which another station's) |
 | `route=railway` relations | the lines' names at the edges of the area |
+
+And for the station view (the bundle's `scene`):
+
+| Tag | Used for |
+|---|---|
+| `building=*`, multipolygon `building` relations | the buildings around the station, with `building:levels` (their shadows); `location=underground` or a negative `layer` leaves a cellar out |
+| `building=train_station` (and closed `railway=station` ways) | the station buildings, warmer, with their `name` |
+| `building:part=*` | parts of buildings, with `roof:shape`; a part raised over the tracks (`min_level`, `building:min_level`) is a roof |
+| `building=roof`, `building=canopy`, `man_made=canopy`, `amenity=shelter` | canopies, train sheds and shelters, drawn above the trains, glassy, with their ribs across the station's axis |
+| `railway=platform` and `public_transport=platform` areas and lines | the platforms' surfaces, with the refs the graph matched to them, `covered`, `layer` |
+| `layer`, `level`, `tunnel`, `covered` on tracks and platforms | levels below ground as cutaway bands; tunnels dashed; covered tracks |
+| `highway=*` (main roads to `service`; not `parking_aisle`, not in tunnels), `area:highway=*`, `place=square`, `highway=pedestrian` + `area=yes` | the roads and the square in front, faintly |
 
 ## From tags to a graph
 
@@ -47,10 +67,10 @@ They are the ones [OpenRailwayMap](https://www.openrailwaymap.org/) draws:
    between two legs must run more or less straight.
 5. **Signals** (below), **sections** (chains of edges between signals, points, platform ends and
    portals: the track circuits), **routes** ([The interlocking](interlocking.html)).
-6. **The diagram.** The station is turned so its platforms run left to right, straightened along a
-   smooth centre line, levels below ground get a band each, every run of plain track between points
-   takes a lane where it really lies (moved apart where two would overlap), and points become short
-   diagonals.
+6. **The diagram** ([The station view and the panel](station-view.html#the-panel-s-layout)):
+   tracks in horizontal lanes in the order they really lie, crossovers as short diagonals.
+7. **The scene** ([The station view](station-view.html)): platforms, buildings, roofs, roads and
+   squares, clipped to the station and simplified, and the levels below ground as bands.
 
 ## Signals where OSM has none
 
@@ -75,9 +95,9 @@ stations in Italy and New York; small halts may lack platforms or refs, and the 
 ## Building bundles
 
 ```sh
-node tools/import.mjs --name "Bologna Centrale" --reach 650 --out bologna.json   # needs the network
+node tools/import.mjs --name "Bologna Centrale" --reach 650 --around 700 --out bologna.json   # needs the network
 ```
 
-or `buildStation(overpassJson, { id, name, lat, lon, reach, platformRadius, running, lines })` in
-code. `lines` names the lines: `{ match: { name, bearing, compass, near }, dest }`; lines given the
+or `buildStation(overpassJson, { id, name, lat, lon, reach, platformRadius, running, lines }, { around })`
+in code (`around`: the answer to `surroundingsQuery`). `lines` names the lines: `{ match: { name, bearing, compass, near }, dest }`; lines given the
 same `dest`, near each other and heading the same way, merge.

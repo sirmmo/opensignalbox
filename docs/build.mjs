@@ -12,7 +12,9 @@ import { SIM_DEFAULTS, SCORE_DEFAULTS } from '../src/game.js';
 import { HOOKS, CMPS, EFFECTS } from '../src/script.js';
 import { DEFAULT_CATEGORIES } from '../src/timetable.js';
 import { DEFAULT_SPEEDS } from '../src/network.js';
-import { stationQuery } from '../src/osm.js';
+import { stationQuery, surroundingsQuery } from '../src/osm.js';
+import { TYPES, consist } from '../src/consist.js';
+import { PAX } from '../src/crowd.js';
 import { REASONS } from '../src/interlocking.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -24,6 +26,7 @@ const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const PAGES = [
   ['index', 'Introduction'],
   ['osm', 'Stations from OpenStreetMap'],
+  ['station-view', 'The station view and the panel'],
   ['interlocking', 'The interlocking'],
   ['configuring', 'Configuring a game'],
   ['dirigente-movimento', 'Dirigente Movimento'],
@@ -45,6 +48,13 @@ const GENERATED = {
   hooks: () => `<p>Hooks: ${HOOKS.map((h) => `<code>${h}</code>`).join(', ')}. Comparisons: ${CMPS.map((c) => `<code>${c}</code>`).join(', ')}. Effects: ${EFFECTS.map((e) => `<code>${e}</code>`).join(', ')}.</p>`,
   reasons: () => `<p>${REASONS.map((r) => `<code>${r}</code>`).join(', ')}.</p>`,
   query: () => `<pre><code>${esc(stationQuery(44.5059, 11.3433, 2300))}</code></pre>`,
+  around: () => `<pre><code>${esc(surroundingsQuery(44.5059, 11.3433, 700))}</code></pre>`,
+  types: () => table(['Type', '', 'Cars (m)', 'At (m)'], Object.entries(TYPES).map(([k, T]) => {
+    const len = { hs8: 200, tilt7: 200, ic: 300, dd5: 150, ddpp: 150, emu4: 120, freight: 550 }[k] ?? 250;
+    const c = consist(k, len);
+    return [`<code>${k}</code>`, T.name, `${[...T.head, T.mid, ...T.tail].map((x) => `${x[0]} ${x[1]}`).join(', ')}`, `${len}: ${c.cars.length} cars, ×${c.scale}`];
+  })),
+  pax: () => `<p>${Object.entries(PAX).map(([k, v]) => `<code>${k}</code> ${v}`).join(', ')}.</p>`,
 };
 for (const f of existsSync(join(here, 'data')) ? readdirSync(join(here, 'data')) : []) {
   if (f.endsWith('.txt')) GENERATED[`file:${f.replace(/\.txt$/, '')}`] = () => `<pre class="sim">${esc(readFileSync(join(here, 'data', f), 'utf8').trimEnd())}</pre>`;
@@ -91,7 +101,7 @@ for (const [name, title] of PAGES) {
     .replace('{{page}}', name);
   writeFileSync(join(out, name === 'index' ? 'index.html' : `${name}.html`), page);
 }
-for (const k of ['sim', 'score', 'hooks', 'categories', 'query']) if (!used.has(k)) throw new Error(`no page includes <!-- ${k} -->`);
+for (const k of ['sim', 'score', 'hooks', 'categories', 'query', 'around', 'types']) if (!used.has(k)) throw new Error(`no page includes <!-- ${k} -->`);
 
 cpSync(join(here, 'style.css'), join(out, 'style.css'));
 cpSync(join(here, 'fonts'), join(out, 'fonts'), { recursive: true });

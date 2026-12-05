@@ -12,7 +12,9 @@ of Pianoro, Bologna Centrale, Milano Centrale, Roma Tiburtina and New York's Pen
 
 ## What it is
 
-- **Stations from OpenStreetMap.** One polite Overpass query per station (a generic User-Agent,
+- **Stations from OpenStreetMap.** One polite Overpass query per station (and one for its
+  surroundings: `building`, `building:part`, `roof:shape`, canopies, shelters, roads,
+  `area:highway`, squares) (a generic User-Agent,
   cached, backing off when busy); the tags OpenRailwayMap draws (`railway=rail` with `service`,
   `usage`, `maxspeed`, `railway:track_ref`; `railway=switch`; `railway=signal` and
   `railway:signal:*`; `railway=platform` and `platform_edge` with `ref`; `railway=buffer_stop`;
@@ -35,14 +37,20 @@ of Pianoro, Bologna Centrale, Milano Centrale, Roma Tiburtina and New York's Pen
   simulator that reports delays, punctuality, connections and stuck trains per day.
 - **Pure and seeded:** the state is JSON, the generator lives in it, a save (seed, day, commands
   with their seconds) replays to the same FNV fingerprint.
-- **Drawn:** a canvas renderer for the panel (lit like an Italian ACEI) and the map of the real
-  geometry, with hit testing.
+- **Drawn:** a canvas renderer for the panel (lit like an Italian ACEI, laid out in ordered
+  horizontal lanes with crossovers as short diagonals), and the **station view**: a living
+  bird's-eye picture of the real station from OSM (tracks with sleepers and rails, points,
+  platforms with their numbers, canopies and train sheds, station buildings and the city around,
+  roads and the square in front, the levels below ground as cutaway bands), with trains of their
+  real types and lengths gliding along the real track, signals with their aspects, routes glowing,
+  crowds filling and emptying the platforms, day and night, fog. Static layers cached offscreen,
+  trains and people batched, detail by zoom: smooth on a phone. Hit testing on both.
 
 ## Layout
 
 | | |
 |---|---|
-| `src/` | `osm.js` (queries, Overpass, parsing), `graph.js` (the graph, platforms, the area, lines), `signals.js` (inference), `schematic.js` (the panel's diagram), `bundle.js` (a station as JSON), `network.js` (a bundle at run time: approaches, sections, reach), `interlocking.js`, `trains.js`, `sim.js` (the shift), `bot.js`, `timetable.js`, `gtfs.js`, `script.js` (`.sbx`), `game.js` (loading a game folder), `render.js`, `index.js` (`createEngine`, `view`), `geo.js`; copied from OpenRogue: `glassbox.js`, `toml.js`, `params.js`, `rng.js`, `fingerprint.js`, `i18n.js` |
+| `src/` | `osm.js` (queries, Overpass, parsing), `graph.js` (the graph, platforms, the area, lines), `signals.js` (inference), `schematic.js` (the panel's diagram), `scene.js` (the station view's scene), `bundle.js` (a station as JSON), `network.js` (a bundle at run time: approaches, sections, reach), `interlocking.js`, `trains.js`, `sim.js` (the shift), `bot.js`, `timetable.js`, `gtfs.js`, `script.js` (`.sbx`), `game.js` (loading a game folder), `render.js` (the panel), `station.js` (the station view), `consist.js` (train types and lengths), `crowd.js` (people on the platforms), `index.js` (`createEngine`, `view`), `geo.js`; copied from OpenRogue: `glassbox.js`, `toml.js`, `params.js`, `rng.js`, `fingerprint.js`, `i18n.js` |
 | `tools/` | `simulate.mjs`, `check.mjs`, `import.mjs`, `glassbox-conformance/` |
 | `examples/junction/` | Bologna San Ruffillo, a two-hour morning |
 | `tests/` | node:test suites; `fixtures/` holds saved OSM extracts (© OpenStreetMap contributors, ODbL) |
@@ -57,7 +65,7 @@ npm test                                                   # importer, signals, 
 node tools/check.mjs examples/junction                     # load a game folder
 node tools/simulate.mjs examples/junction --runs 5         # the bot plays its days
 node tools/simulate.mjs --station some-bundle.json         # any station, an automatic plan
-node tools/import.mjs --name "Milano Rogoredo" --out rogoredo.json   # a bundle from OSM (network)
+node tools/import.mjs --name "Milano Rogoredo" --out rogoredo.json   # a bundle from OSM (network; --around 0: no surroundings)
 cd docs && npm ci && node build.mjs                        # the site, into _site/
 ```
 

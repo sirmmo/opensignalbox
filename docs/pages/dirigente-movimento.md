@@ -2,7 +2,8 @@
 
 [Dirigente Movimento](https://ingmmo.com/dirigente-movimento/) ([sirmmo/dirigente-movimento](https://github.com/sirmmo/dirigente-movimento))
 is the first game on OpenSignalbox: you are the station master of real stations, on a panel lit
-like an Italian relay interlocking.
+like an Italian relay interlocking, beside a living bird's-eye view of the station itself: its
+trains, its crowds, its announcer (Binario XVI's).
 
 - **Shifts:** replayable scenarios of an hour or so, scored on the delay the station added,
   connections kept and safety, with one to three stars.
