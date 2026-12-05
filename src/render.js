@@ -221,7 +221,8 @@ function drawPanel(r, ctx, st, ui) {
     if (!a || !b) continue;
     const [x0, y0] = r.toScreen(Math.min(a[0], b[0]), a[1]);
     const [x1] = r.toScreen(Math.max(a[0], b[0]), a[1]);
-    const yy = y0 + 7 * z;
+    // Beside the track, on the side the platform really lies (the diagram knows it), else below.
+    const yy = y0 + (net.bundle.schematic.pside?.[p.ref] === 1 ? -7 : 7) * z;
     ctx.fillStyle = C.platform;
     ctx.fillRect(x0, yy - 1.6 * z, x1 - x0, 3.2 * z);
     if (z > 0.35) {
