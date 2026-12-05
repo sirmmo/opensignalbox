@@ -885,7 +885,8 @@ export function createStationView(canvas, net, opts = {}) {
         for (const c of carsOf(tr, rows.get(tr.tt), lag)) {
           const dx = wx - c.x; const dy = wy - c.y;
           const along = Math.abs(dx * c.ux + dy * c.uy); const across = Math.abs(-dx * c.uy + dy * c.ux);
-          if (along <= c.len / 2 + 2 && across <= 1.5 + 10 / (r.cam.z / r.dpr)) { const d = across * r.cam.z * 0.5; if (d < bd) { bd = d; best = { kind: 'train', id: tr.id }; } }
+          // A tap on a train is the train's, unless a signal's lamp is right under the finger.
+          if (along <= c.len / 2 + 2 && across <= 1.5 + 10 / (r.cam.z / r.dpr)) { const d = Math.min(across * r.cam.z * 0.25, 6 * r.dpr); if (d < bd || best?.kind === 'points' || best?.kind === 'buffer') { bd = d; best = { kind: 'train', id: tr.id }; } }
         }
       }
     }
