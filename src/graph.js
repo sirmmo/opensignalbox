@@ -227,6 +227,12 @@ const sample = (pts, step) => {
   return out;
 };
 
+// Words that describe a platform rather than name a station, in the languages of the stations
+// played most (and a few joining words); see genericName in findPlatforms.
+const GENERIC_PLATFORM_WORDS = new Set(['banchina', 'banchine', 'binario', 'binari', 'marciapiede', 'marciapiedi', 'pensilina',
+  'platform', 'platforms', 'track', 'tracks', 'island', 'side', 'bahnsteig', 'gleis', 'gleise', 'quai', 'quais', 'voie', 'voies',
+  'anden', 'andenes', 'via', 'vias', 'nord', 'sud', 'est', 'ovest', 'north', 'south', 'east', 'west', 'lato', 'dei', 'del',
+  'della', 'and', 'the', 'und', 'des']);
 function findPlatforms(g, osm, spec, P) {
   // The station's own platforms: near its node, not in another stop area, not another station's.
   const centre = [0, 0];
@@ -238,6 +244,9 @@ function findPlatforms(g, osm, spec, P) {
   const myWords = words(spec.name || me?.tags?.name);
   // A stop area is ours when it holds the station's node or has its name; another station's when
   // it has another name. Unnamed areas without the node say nothing.
+  // A platform named only for what it is ("Banchina binari 2 e 3", "Platform 4", "Gleis 7") names
+  // no other station: it is ours if it stands here.
+  const genericName = (nm) => words(nm).every((w) => /^\d+[a-z]?$/.test(w) || GENERIC_PLATFORM_WORDS.has(w));
   const sameName = (nm) => { const w = words(nm); return w.length > 0 && myWords.length > 0 && w.filter((x) => myWords.includes(x)).length >= Math.min(w.length, myWords.length); };
   for (const r of stopAreas) {
     const hasMe = (me && r.members.some((m) => m.type === 'node' && m.ref === me.id)) || sameName(r.tags.name);
@@ -251,7 +260,7 @@ function findPlatforms(g, osm, spec, P) {
       const key = `${type}/${el.id}`;
       if (theirs.has(key) && !ours.has(key)) continue;
       const nm = el.tags.name;
-      if (!ours.has(key) && nm && myWords.length && !words(nm).some((w) => myWords.includes(w))) continue;
+      if (!ours.has(key) && nm && myWords.length && !genericName(nm) && !words(nm).some((w) => myWords.includes(w))) continue;
       const geo = featureGeometry(osm, el, P);
       const pts = geo.lines.flat();
       if (pts.length < 2) continue;

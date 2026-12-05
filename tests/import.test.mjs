@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseOsm, refs, maxspeed, stationQuery, stationSearchQuery } from '../src/osm.js';
 import { buildGraph } from '../src/graph.js';
+import { buildStation } from '../src/bundle.js';
 import { fixture, bundle, SPECS } from './helpers.mjs';
 
 const IDS = ['san-ruffillo', 'pianoro', 'casalecchio'];
@@ -72,6 +73,16 @@ test('San Ruffillo: its four platforms, its junction, its lines', () => {
 test('Pianoro: platforms numbered from their refs ("2;3" is two tracks)', () => {
   const b = bundle('pianoro');
   assert.deepEqual(b.platforms.map((p) => p.ref), ['1', '2', '3', '4']);
+});
+
+test('platforms named only for what they are ("Banchina binari 2 e 3") are the station\'s; another station\'s name is not', () => {
+  const named = (names) => {
+    const j = fixture('pianoro');
+    for (const e of j.elements) if (e.type === 'way' && e.tags?.railway === 'platform') e.tags.name = names[e.tags.ref];
+    return buildStation(j, SPECS.pianoro).platforms.map((p) => p.ref);
+  };
+  assert.deepEqual(named({ 1: 'Banchina binario 1', '2;3': 'Banchina binari 2 e 3', 4: 'Platform 4' }), ['1', '2', '3', '4']);
+  assert.deepEqual(named({ 1: 'Banchina binario 1', '2;3': 'Rastignano', 4: 'Banchina binario 4' }), ['1', '4']);
 });
 
 test('Casalecchio: a platform without a ref is numbered by the game, and says so', () => {

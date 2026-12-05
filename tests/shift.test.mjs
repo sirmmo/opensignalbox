@@ -148,3 +148,24 @@ test('a shift replays from its seed and commands to the same fingerprint', async
   E.run(n, other, 2000);
   assert.notEqual(fingerprint(other), fingerprint(st));
 });
+
+test('a train kept off its line for long comes in on the other track, unless the plan says wrong_track = false', async () => {
+  const { E, net: n } = await example();
+  const L = n.lines.find((x) => x.portals.some((id) => n.V.get(id)?.portalDir === 'in') && x.portals.some((id) => n.V.get(id)?.portalDir === 'out'));
+  assert.ok(L, 'a double line');
+  const other = n.lines.find((x) => x.id !== L.id);
+  const tt = () => [{ id: 'w1', num: '1', cat: 'REG', from: L.id, to: other.id, arr: 7 * 3600 + 300, dep: 7 * 3600 + 360, dwell: 60, plat: [], stop: false, conn: [] }];
+  const blockIn = (st) => { for (const id of L.portals) { const v = n.V.get(id); if (v.portalDir === 'in') st.il.sections[n.secOf.get(v.ext)].lock = 'blocked'; } };
+  const entry = (rule) => {
+    const st = E.newShift(n, { seed: 'w', day, timetable: tt(), plan: rule });
+    blockIn(st);
+    E.run(n, st, 1500);
+    const tr = st.trains.find((x) => x.id === 'w1') || null;
+    return { st, dir: tr ? n.V.get(tr.entry).portalDir : st.done.some((r) => r.id === 'w1') ? 'done' : null };
+  };
+  const free = entry(undefined);
+  assert.ok(free.dir === 'out' || free.dir === 'done', `came in against the traffic (${free.dir})`);
+  assert.equal(free.st.noWrongTrack, undefined, 'the state is unchanged without the rule');
+  const strict = entry({ services: [], wrong_track: false });
+  assert.equal(strict.dir, null, 'still waiting on its own track');
+});

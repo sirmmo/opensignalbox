@@ -53,6 +53,9 @@ operator = "LIRR"
 A service plan:
 
 ```toml
+# wrong_track = false  # (optional, before the services) trains waiting long on a double line never
+                       # come in on its other track, against the traffic: for a station whose two
+                       # main tracks are not joined, where they could only meet another train head on
 [[service]]
 id = "av-sud"
 cat = "AV"

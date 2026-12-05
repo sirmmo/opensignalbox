@@ -87,6 +87,7 @@ export async function loadGame(read, opts = {}) {
       try {
         const { value } = parseToml(substitute(params, x.plan, await read(x.plan)), x.plan);
         s.plan = { services: list(value.service), connections: list(value.connection), lines: value.lines || {}, generated: true };
+        if (value.wrong_track !== undefined) s.plan.wrong_track = value.wrong_track;
       } catch (e) { errors.push(e.message); }
     }
     G.stations.push(s);
