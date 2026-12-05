@@ -8,12 +8,19 @@ import { buildGraph, cmpRef } from './graph.js';
 import { placeSignals } from './signals.js';
 import { schematic } from './schematic.js';
 import { simplify } from './geo.js';
+import { buildScene } from './scene.js';
 
 export const FORMAT = 'opensignalbox-station/1';
 const r1 = (v) => Math.round(v * 10) / 10;
 
-/** A bundle from an Overpass answer (JSON) and a spec ({ id, name, lat, lon, reach, ... }, see graph.js). */
-export function buildStation(json, spec) {
+/**
+ * A bundle from an Overpass answer (JSON) and a spec ({ id, name, lat, lon, reach, ... }, see
+ * graph.js). opts.around: the answer to surroundingsQuery (osm.js), for the station view's
+ * buildings, roofs and roads (bundle.scene, see scene.js); without it the scene has what the
+ * track answer holds (the platforms, the station buildings, and the surroundings when stationQuery
+ * asked for them with its `around` option).
+ */
+export function buildStation(json, spec, opts = {}) {
   const osm = parseOsm(json);
   const g = buildGraph(osm, spec);
   const signals = placeSignals(g, spec.signals || {});
@@ -55,6 +62,7 @@ export function buildStation(json, spec) {
     const pts = w.nodes.filter((n) => osm.nodes.has(n)).map((n) => P(osm.nodes.get(n)));
     if (pts.length > 2) buildings.push(simplify(pts, 1).map(([x, y]) => [r1(x), r1(y)]));
   }
+  const scene = buildScene(osm, opts.around ? parseOsm(opts.around) : null, g, sch, spec.scene || {});
   const real = signals.filter((s) => s.real).length;
   const quality = {
     platforms: platforms.length,
@@ -76,7 +84,7 @@ export function buildStation(json, spec) {
       for (const k of ['real', 'osm', 'platform', 'line', 'portal', 'points', 'fn']) if (s[k] !== undefined && s[k] !== null) o[k] = s[k];
       return o;
     }),
-    lines, schematic: sch, map: { platforms: polys, buildings }, quality,
+    lines, schematic: sch, map: { platforms: polys, buildings }, scene, quality,
   };
 }
 

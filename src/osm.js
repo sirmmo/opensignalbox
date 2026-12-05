@@ -13,6 +13,13 @@
 //   railway=platform and public_transport=platform (+ ref "1;2", train=yes), railway=platform_edge (+ ref)
 //   railway=station|halt, public_transport=stop_area (relations), route=railway|train (relations, for line names)
 //
+// And, for the station view (src/scene.js), the station's surroundings: what a bird's eye sees
+// around the tracks, asked by surroundingsQuery() (or with stationQuery's `around` option):
+//   building=* and building:part=* (+ roof:shape, layer, level, location, building:levels, covered,
+//     name), building=train_station|roof|canopy, man_made=canopy, amenity=shelter
+//   railway=platform areas (+ covered, layer, level), the tracks' tunnel, covered, layer and level
+//   highway=* roads and squares (+ area=yes), area:highway=*, place=square
+//
 // Politeness: one query per station, a generic User-Agent (no personal address), answers cached
 // by the caller (the game's builder keeps them on disk; the browser in localStorage), retries
 // with an exponential backoff when the server is busy, and never two queries at once.
@@ -47,10 +54,12 @@ out ${limit};`;
 /**
  * The query for a station's tracks: everything railway within `radius` metres of (lat, lon), the
  * ways with all their nodes, platforms, stop areas, and the railway lines (route=railway) the
- * tracks belong to, with their members (for the lines' names at the station's edges).
+ * tracks belong to, with their members (for the lines' names at the station's edges). With
+ * opts.around (metres), the surroundings too, in the same query (see surroundingsStatements).
  */
-export function stationQuery(lat, lon, radius = 1500) {
+export function stationQuery(lat, lon, radius = 1500, opts = {}) {
   const a = `(around:${Math.round(radius)},${lat},${lon})`;
+  const around = opts.around ? `\n${surroundingsStatements(lat, lon, opts.around)}` : '';
   return `[out:json][timeout:180];
 (
   way["railway"~"^(rail|platform|platform_edge)$"]${a};
@@ -59,7 +68,7 @@ export function stationQuery(lat, lon, radius = 1500) {
   node["railway"~"^(switch|signal|buffer_stop|derail|railway_crossing|station|halt)$"]${a};
   relation["railway"="platform"]${a};
   relation["public_transport"="platform"]["train"="yes"]${a};
-  relation["public_transport"="stop_area"]${a};
+  relation["public_transport"="stop_area"]${a};${around}
 );
 out body;
 >;
@@ -67,6 +76,38 @@ out skel qt;
 way["railway"="rail"]${a}->.t;
 rel(bw.t)["route"="railway"];
 out body;`;
+}
+
+/** The roads drawn faintly around a station (highway=*), from the main roads to the pedestrian ones. */
+export const ROAD_KINDS = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'pedestrian', 'service'];
+
+/**
+ * The statements for a station's surroundings within `radius` metres: buildings and their parts
+ * (canopies and roofs among them), shelters, roads and squares. Used alone (surroundingsQuery) or
+ * inside stationQuery (opts.around).
+ */
+export function surroundingsStatements(lat, lon, radius = 650) {
+  const a = `(around:${Math.round(radius)},${lat},${lon})`;
+  return `  way["building"]${a};
+  relation["building"]["type"="multipolygon"]${a};
+  way["building:part"]${a};
+  way["man_made"="canopy"]${a};
+  way["amenity"="shelter"]${a};
+  way["highway"~"^(${ROAD_KINDS.join('|')})$"]${a};
+  way["area:highway"]${a};
+  way["place"="square"]${a};
+  relation["place"="square"]${a};`;
+}
+
+/** The query for a station's surroundings alone (see surroundingsStatements). */
+export function surroundingsQuery(lat, lon, radius = 650) {
+  return `[out:json][timeout:180];
+(
+${surroundingsStatements(lat, lon, radius)}
+);
+out body;
+>;
+out skel qt;`;
 }
 
 /**
