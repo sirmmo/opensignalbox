@@ -56,7 +56,8 @@ export function createEngine(G) {
     },
     /**
      * A station's trains from its GTFS feeds ([[station.feed]] in game.toml): read(path) gives a
-     * file's text. Each feed: { dir, stops, line (every train comes and goes by it), cat, operator }.
+     * file's text. Each feed: { dir, stops, line (every train comes and goes by it), cat, operator,
+     * kinds, platforms, via, headsign, number (see gtfs.js gtfsTrains) }.
      */
     async gtfs(S, net, read) {
       const out = [];
@@ -66,10 +67,10 @@ export function createEngine(G) {
           try { files[n] = await read(`${f.dir}${n}`); } catch { /* optional files */ }
         }
         const feed = parseGtfs(files);
-        const trains = gtfsTrains(feed, { stops: f.stops, date: S.date, net, centre: net.bundle.centre, category: () => f.cat || 'COM' });
+        const trains = gtfsTrains(feed, { stops: f.stops, date: S.date, net, centre: net.bundle.centre, category: () => f.cat || 'COM', kinds: f.kinds, platforms: f.platforms, via: f.via, headsign: f.headsign, number: f.number });
         for (const t of trains) {
           if (f.line) { if (t.from) t.from = f.line; if (t.to) t.to = f.line; }
-          t.brand = f.operator || ''; t.id = `${f.operator || 'g'}:${t.id}`;
+          t.brand = t.brand || f.operator || ''; t.id = `${f.operator || 'g'}:${t.id}`;
           if (t.next) t.next = `${f.operator || 'g'}:${t.next}`;
           if (t.prev) t.prev = `${f.operator || 'g'}:${t.prev}`;
           out.push(t);
