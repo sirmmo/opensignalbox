@@ -88,7 +88,15 @@ export async function loadGame(read, opts = {}) {
         const { value } = parseToml(substitute(params, x.plan, await read(x.plan)), x.plan);
         s.plan = { services: list(value.service), connections: list(value.connection), lines: value.lines || {}, generated: true };
         if (value.wrong_track !== undefined) s.plan.wrong_track = value.wrong_track;
+        if (value.rules !== undefined) s.plan.rules = value.rules;
       } catch (e) { errors.push(e.message); }
+    }
+    // A station on GTFS may say the same (wrong_track = false, rules = 2, beside its feeds): its
+    // plan has no services, only the rules (the trains come from the feeds).
+    if ((x.wrong_track !== undefined || x.rules !== undefined) && typeof x.plan !== 'string') {
+      s.plan = { services: [], connections: [], lines: {}, generated: false };
+      if (x.wrong_track !== undefined) s.plan.wrong_track = x.wrong_track;
+      if (x.rules !== undefined) s.plan.rules = x.rules;
     }
     G.stations.push(s);
   }

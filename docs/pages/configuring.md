@@ -50,6 +50,45 @@ cat = "COM"
 operator = "LIRR"
 ```
 
+A feed with many kinds of train and many lines (a European terminus) says which is which:
+
+```toml
+[[station]]
+id = "berlin-hbf"
+bundle = "../stations/berlin-hbf.json"
+date = "20261216"
+wrong_track = false     # (optional) as a plan's: see below
+rules = 2               # (optional) the second set of rules: see below
+
+[[station.feed]]
+dir = "../data/gtfs/de-rv-berlin-hbf/"
+stops = ["auly"]
+platforms = true        # the platform from stops.txt (platform_code), when it is one of the station's
+number = "route"        # no train numbers in the feed: "RE3 0812" (route, time here)
+headsign = false        # (optional) never the destination from trip_headsign (a mission code there)
+# The first that matches "agency|route|route name|route type|stop here|train" gives the kind of
+# train; skip leaves it out; platforms are its own when the feed has none; lines keeps it to some.
+kinds = [
+  { match = "^S Bahn Berlin", cat = "SUB", brand = "S-Bahn", lines = ["S-Bahn: Friedrichstraße", "S-Bahn: Bellevue / Zoo"] },
+  { match = "\\|RE", cat = "REG", brand = "RE" },
+  { match = ".", skip = true },
+]
+# The line a train comes in or leaves by, from the stop before or after (stop) or where it starts
+# or ends (end), when its bearing does not say it (several lines leaving a terminus side by side).
+via = [{ stop = "Spandau", line = "Spandau / Zoo (Stadtbahn)" }]
+```
+
+Without `via`, a train's lines are chosen by bearing, among those that reach its platform; it
+leaves by a line its platform joins to the one it came by, and a train ending here turns into a
+departure only by a line its platform can reach.
+
+`rules = 2` (a plan's, or a GTFS station's): a train standing wholly in its destination track
+releases its route there, as a real interlocking does once a train is in its destination track,
+so the signal behind it can send the next train elsewhere (the track stays the train's by
+occupancy); and a train placed at a platform when the shift begins stands behind the exit signal
+even where it is set a few metres inside the platform. The stations made before keep the first
+rules, and their shifts replay as they did.
+
 A service plan:
 
 ```toml

@@ -269,7 +269,15 @@ export function update(net, st, trains = {}, opts = {}) {
       if (tr && tr.v < 0.05) { R.stopT = R.stopT ?? st.t; if (st.t - R.stopT >= (opts.overlapRelease ?? 20)) releaseOverlap(net, st, id); } else R.stopT = null;
     }
     if (!tr && R.entered === r.sections.length - 1) releaseOverlap(net, st, id);
-    if (R.released >= r.sections.length) { releaseOverlap(net, st, id); freeAll(net, st, id); }
+    if (R.released >= r.sections.length) { releaseOverlap(net, st, id); freeAll(net, st, id); continue; }
+    // st.releaseAtStop (rules 2, a station's choice): a train that has stopped wholly within its route's
+    // last section (the platform track it was sent to) releases the route there, as a real
+    // interlocking does once a train is in its destination track; the track stays its own by
+    // occupancy, and the signal behind it can send the next train elsewhere.
+    if (st.releaseAtStop && R.released === r.sections.length - 1 && R.entered === r.sections.length - 1 && tr && tr.v < 0.05) {
+      R.stopT2 = R.stopT2 ?? st.t;
+      if (st.t - R.stopT2 >= (opts.overlapRelease ?? 20)) { releaseOverlap(net, st, id); freeAll(net, st, id); }
+    } else if (R.stopT2 !== undefined) delete R.stopT2;
   }
 }
 
