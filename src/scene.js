@@ -21,6 +21,7 @@
 import { simplify, dist, nearestOnSegment } from './geo.js';
 import { levelsOf } from './schematic.js';
 import { refs as splitRefs } from './osm.js';
+import { dropped } from './graph.js';
 
 export const SCENE_VERSION = 1;
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -104,7 +105,8 @@ export function buildScene(osm, around, g, sch, opts = {}) {
     for (const el of map.values()) {
       const t = el.tags;
       if (!(t.railway === 'platform' || (t.public_transport === 'platform' && (t.train === 'yes' || t.railway === 'platform')))) continue;
-      if (t.subway === 'yes' || t.tram === 'yes' || t.light_rail === 'yes') continue;
+      if (t.subway === 'yes' || t.tram === 'yes' || (t.light_rail === 'yes' && !g.spec?.lightRail)) continue;
+      if (dropped(t, g.spec)) continue;
       const k = `${type}/${el.id}`;
       if (seen.has(k)) continue;
       seen.add(k);

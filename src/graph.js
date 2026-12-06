@@ -7,7 +7,10 @@
 // spec: { name, lat, lon, platformRadius (m, which platforms are the station's), reach (m, how far
 // along the tracks from the platforms the station area goes), exclude (services left out, by
 // default yard and spur), running ('left' | 'right', which track a double line uses each way),
-// lines: [{ match, name, ... }] (names for the lines, overriding OSM's) }
+// lines: [{ match, name, ... }] (names for the lines, overriding OSM's), drop (tag matches left
+// out), dropNear ([[lat, lon, metres]]: tracks near a point left out), lightRail, groundLayers
+// (layers read as the ground's: a terminus's tracks mapped a level down under a deck, not a
+// station below ground) }
 //
 // A vertex: { id, x, y, kind: plain|switch|crossing|slip|junction|end, legs: [edge ids], trans:
 // [[i, j], ...] (the legs a train may pass between), toe/normal/reverse (switches), tags, buffer,
@@ -24,12 +27,32 @@ const DEFAULT_SPEC = {
   platformRadius: 450, reach: 900, exclude: ['yard', 'spur'], pruneDeadEnds: true, running: 'left', lines: [], gauge: null,
   platformGap: 5.5, lineGap: 8, minPlatform: 40, approach: 2500, lineSpeed: 140,
 };
-const isRail = (t) => t.railway === 'rail' && !t['railway:preserved'] && t.usage !== 'tourism';
-const isPlatformTags = (t) => {
-  if (t.subway === 'yes' || t.tram === 'yes' || t.light_rail === 'yes') return false;
+// spec.lightRail: railway=light_rail tracks are the station's too (Berlin's and Hamburg's S-Bahn
+// are mapped so), and so are their platforms.
+const isRail = (t, spec = {}) => (t.railway === 'rail' || (spec.lightRail && t.railway === 'light_rail')) && !t['railway:preserved'] && t.usage !== 'tourism' && !dropped(t, spec);
+const isPlatformTags = (t, spec = {}) => {
+  if (dropped(t, spec)) return false;
+  if (t.subway === 'yes' || t.tram === 'yes' || (t.light_rail === 'yes' && !(spec.lightRail && t.train !== 'no'))) return false;
   if (t.railway === 'platform' || t.railway === 'platform_edge') return true;
   return t.public_transport === 'platform' && (t.train === 'yes' || t.railway === 'platform');
 };
+
+/**
+ * spec.drop: tracks and platforms left out of the station, as a list of tag matches ({ tag: value
+ * or [values] or "~regex" }, every key matching): another railway's tunnel under a terminus (the
+ * RER, the Elizabeth line), a level that is not the mainline station's. Without it nothing is.
+ */
+export function dropped(t, spec = {}) {
+  for (const m of spec.drop || []) {
+    if (Object.entries(m).every(([k, v]) => {
+      const x = t[k];
+      if (Array.isArray(v)) return v.map(String).includes(String(x));
+      if (typeof v === 'string' && v.startsWith('~')) return x !== undefined && new RegExp(v.slice(1), 'i').test(String(x));
+      return String(x) === String(v);
+    })) return true;
+  }
+  return false;
+}
 
 /** The track graph of a station, from a parsed Overpass answer (see osm.js parseOsm). */
 export function buildGraph(osm, specIn) {
@@ -40,7 +63,11 @@ export function buildGraph(osm, specIn) {
   const g = { vertices: new Map(), edges: new Map(), nextV: -1, nextE: 0, proj, spec, notes };
 
   // --- Tracks: the rail ways, split into edges at every vertex ---------------------------------
-  const ways = [...osm.ways.values()].filter((w) => isRail(w.tags) && w.nodes.length >= 2 && w.nodes.every((n) => osm.nodes.has(n)));
+  // spec.dropNear: [[lat, lon, metres], ...]: the tracks that come that near a point are left out
+  // (a neighbouring terminus joined to this one's throat, Gare de l'Est beside Gare du Nord).
+  const near = (spec.dropNear || []).map(([la, lo, r]) => [P({ lat: la, lon: lo }), r]);
+  const nearDropped = (w) => near.length > 0 && w.nodes.some((n) => { const p = P(osm.nodes.get(n)); return near.some(([c, r]) => dist(p, c) < r); });
+  const ways = [...osm.ways.values()].filter((w) => isRail(w.tags, spec) && w.nodes.length >= 2 && w.nodes.every((n) => osm.nodes.has(n)) && !nearDropped(w));
   if (!ways.length) throw new ImportError('no railway=rail tracks in the area');
   const uses = new Map();
   for (const w of ways) {
@@ -69,9 +96,10 @@ export function buildGraph(osm, specIn) {
     const pd = t['railway:preferred_direction'];
     const base = {
       speed: maxspeed(t.maxspeed), service: t.service || null, usage: t.usage || null, trackRef: t['railway:track_ref'] || null,
-      name: t.name || null, ref: t.ref || null, layer: Number.parseInt(t.layer || '0', 10) || 0, tunnel: t.tunnel === 'yes' || t.tunnel === 'building_passage',
+      name: t.name || null, ref: t.ref || null, layer: (spec.groundLayers || []).includes(Number.parseInt(t.layer || '0', 10)) ? 0 : Number.parseInt(t.layer || '0', 10) || 0, tunnel: t.tunnel === 'yes' || t.tunnel === 'building_passage',
       dir: pd === 'forward' ? 'fwd' : pd === 'backward' ? 'back' : null,
     };
+    if (spec.lightRail && t.railway === 'light_rail') base.light = true;
     let start = 0;
     for (let i = 1; i < w.nodes.length; i++) {
       if (i === w.nodes.length - 1 || isVertex(w.nodes[i])) {
@@ -150,7 +178,7 @@ function contract(g) {
     if (v.legs.length !== 2 || special(v) || v.platformEnd || v.keep) continue;
     const [e1, e2] = v.legs.map((id) => g.edges.get(id));
     if (!e1 || !e2 || e1 === e2) continue;
-    if (e1.trackRef !== e2.trackRef || e1.service !== e2.service || e1.speed !== e2.speed || e1.layer !== e2.layer || e1.dir !== e2.dir || e1.name !== e2.name) continue;
+    if (e1.trackRef !== e2.trackRef || e1.service !== e2.service || e1.speed !== e2.speed || e1.layer !== e2.layer || e1.dir !== e2.dir || e1.name !== e2.name || e1.light !== e2.light) continue;
     const a = g.vertices.get(other(e1, v.id)); const b = g.vertices.get(other(e2, v.id));
     if (a.id === b.id) continue;
     // e1 read towards v, then e2 read away from v; preferred directions must agree along the way.
@@ -247,7 +275,10 @@ function findPlatforms(g, osm, spec, P) {
   // A platform named only for what it is ("Banchina binari 2 e 3", "Platform 4", "Gleis 7") names
   // no other station: it is ours if it stands here.
   const genericName = (nm) => words(nm).every((w) => /^\d+[a-z]?$/.test(w) || GENERIC_PLATFORM_WORDS.has(w));
-  const sameName = (nm) => { const w = words(nm); return w.length > 0 && myWords.length > 0 && w.filter((x) => myWords.includes(x)).length >= Math.min(w.length, myWords.length); };
+  const sameAs = (nm, mine) => { const w = words(nm); return w.length > 0 && mine.length > 0 && w.filter((x) => mine.includes(x)).length >= Math.min(w.length, mine.length); };
+  // spec.aliases: other names the station goes by in OSM ("Gare Saint-Lazare" for Paris Saint-Lazare).
+  const aliasWords = (spec.aliases || []).map(words);
+  const sameName = (nm) => sameAs(nm, myWords) || aliasWords.some((a) => sameAs(nm, a));
   for (const r of stopAreas) {
     const hasMe = (me && r.members.some((m) => m.type === 'node' && m.ref === me.id)) || sameName(r.tags.name);
     const otherName = !hasMe && r.tags.name && !sameName(r.tags.name);
@@ -256,7 +287,7 @@ function findPlatforms(g, osm, spec, P) {
   const features = [];
   for (const [type, map] of [['way', osm.ways], ['relation', osm.relations]]) {
     for (const el of map.values()) {
-      if (!isPlatformTags(el.tags)) continue;
+      if (!isPlatformTags(el.tags, spec)) continue;
       const key = `${type}/${el.id}`;
       if (theirs.has(key) && !ours.has(key)) continue;
       const nm = el.tags.name;
@@ -268,7 +299,7 @@ function findPlatforms(g, osm, spec, P) {
       if (dist(c, centre) > spec.platformRadius) continue;
       const edgeKind = el.tags.railway === 'platform_edge';
       const rs = splitRefs(el.tags.ref ?? el.tags['railway:track_ref'] ?? el.tags.local_ref);
-      features.push({ key, edgeKind, refs: rs, lines: geo.lines, closed: geo.closed && !edgeKind, name: nm || null, tags: el.tags });
+      features.push({ key, edgeKind, refs: rs, lines: geo.lines, closed: geo.closed && !edgeKind, name: nm || null, tags: el.tags, layer: el.tags.layer !== undefined ? (Number.parseInt(el.tags.layer, 10) || 0) : null });
     }
   }
 
@@ -295,7 +326,14 @@ function findPlatforms(g, osm, spec, P) {
     }
     // Keep edges that run along the platform: enough samples, and long enough an overlap.
     const total = samples.length;
-    return [...hits.entries()].filter(([, h]) => h.n >= Math.max(2, Math.min(4, total * 0.2)) && h.max - h.min >= Math.min(30, spec.minPlatform)).map(([id, h]) => ({ id, ...h, d: h.d / h.n }));
+    const kept = [...hits.entries()].filter(([, h]) => h.n >= Math.max(2, Math.min(4, total * 0.2)) && h.max - h.min >= Math.min(30, spec.minPlatform)).map(([id, h]) => ({ id, ...h, d: h.d / h.n }));
+    // spec.sameLayer: a platform on a level (its `layer`) takes the tracks on that level only, not
+    // the ones under or over it (St Pancras's high-level platforms over the Thameslink box).
+    if (spec.sameLayer && f.layer !== null) {
+      const same = kept.filter((h) => (g.edges.get(h.id).layer || 0) === f.layer);
+      if (same.length) return same;
+    }
+    return kept;
   };
 
   // Each ref gets a track: by railway:track_ref first, then platform edges, then the platform's sides.
@@ -317,7 +355,8 @@ function findPlatforms(g, osm, spec, P) {
     const used = new Set();
     // 1. Tracks tagged with one of the platform's refs (or any ref when the platform has none).
     for (const h of hits) {
-      const tr = g.edges.get(h.id).trackRef;
+      // (spec.trackRefs = false: the tracks' refs name lines, not platforms: Britain's "Up Fast".)
+      const tr = spec.trackRefs === false ? null : g.edges.get(h.id).trackRef;
       // A track's own number is what trains call at (in Italy and in New York alike): it wins
       // over the platform's refs, which may number the platform rather than its tracks.
       if (tr) { add(tr, f, h); used.add(h.id); }
@@ -382,6 +421,14 @@ function findPlatforms(g, osm, spec, P) {
   }
   kept.sort((a, b) => cmpRef(a.ref, b.ref));
   g.platformPolys = polys;
+  // spec.platformRefs: a regex the station's platform numbers match; a track whose own ref names
+  // something else (a crossover's "J0004" running along a platform) is not a platform.
+  if (spec.platformRefs) {
+    const re = new RegExp(spec.platformRefs);
+    const out2 = kept.filter((p) => re.test(p.ref));
+    if (out2.length < kept.length) g.notes.push(`${kept.length - out2.length} tracks named otherwise than the platforms left out (${kept.filter((p) => !re.test(p.ref)).map((p) => p.ref).join(', ')})`);
+    return out2;
+  }
   return kept;
 }
 
@@ -405,7 +452,32 @@ function platformTrack(g, r, spec) {
   const ids = [...r.edges.keys()].filter((id) => g.edges.has(id));
   if (!ids.length) { g.notes.push(`platform ${r.ref}: its track was split away`); return null; }
   // Order the claimed edges into a path.
-  const chain = orderChain(g, ids);
+  let chain = orderChain(g, ids);
+  // Not one path: the track may be cut into short pieces between them (signals a few metres
+  // apart, a bridge), too short to be seen along the platform. Plain track of up to 60 m between
+  // two claimed pieces is the same track. (Only then: a chain found whole is kept as it was.)
+  if (chain && chain.length < ids.length) {
+    const set = new Set(ids);
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const id of [...set]) {
+        const e = g.edges.get(id);
+        for (const v0 of [e.a, e.b]) {
+          let v = v0; let prev = id; const walked = []; let len = 0;
+          while (len < 60) {
+            const vx = g.vertices.get(v);
+            if (!vx || vx.legs.length !== 2) break;
+            const nx = vx.legs.find((x) => x !== prev);
+            if (nx === undefined) break;
+            if (set.has(nx)) { if (walked.length) { for (const x of walked) { set.add(x); r.edges.set(x, { min: 0, max: g.edges.get(x).len }); } grew = true; } break; }
+            const ne = g.edges.get(nx);
+            walked.push(nx); len += ne.len; prev = nx; v = other(ne, v);
+          }
+        }
+      }
+    }
+    if (set.size > ids.length) { const all = [...set]; const c2 = orderChain(g, all); if (c2 && c2.length === all.length) chain = c2; }
+  }
   if (!chain) { g.notes.push(`platform ${r.ref}: its track is not one line, left out`); return null; }
   // Positions along the chain of the platform's two ends.
   let s = 0; let lo = Infinity; let hi = -Infinity;
@@ -649,7 +721,12 @@ function findLines(g, osm, spec) {
     return { v, e, out, brg: bearing([0, 0], out), names, wayName: e.name };
   });
   // Portals on the same OSM lines, near each other and heading the same way, are one line.
-  const key = (p) => [...new Set(p.names)].sort().join('|') || p.wayName || '';
+  // A spec line matching tracks by their own refs ({ match: { track: "regex" } }) gathers those
+  // portals into a line of its own, whatever OSM's line names say (a throat of many tracks).
+  const byTrack = (spec.lines || []).map((o, i) => (o.match?.track ? [new RegExp(o.match.track), i] : null)).filter(Boolean);
+  const trackKey = (p) => { const hit = byTrack.find(([re]) => re.test(p.e.trackRef || '')); return hit ? `#track${hit[1]}` : null; };
+  // Light rail (an S-Bahn beside the main line, spec.lightRail) is always a line of its own.
+  const key = (p) => (p.e.light ? 'light_rail:' : '') + (trackKey(p) || [...new Set(p.names)].sort().join('|') || p.wayName || '');
   const groups = [];
   for (const p of info) {
     const gr = groups.find((x) => x.members.some((q) => key(q) === key(p) && dist([q.v.x, q.v.y], [p.v.x, p.v.y]) < 250 && angleDiff(q.brg, p.brg) < 35));
@@ -663,7 +740,7 @@ function findLines(g, osm, spec) {
     const brg = gr.members.reduce((s, m) => s + m.brg, 0) / gr.members.length;
     const x = gr.members.reduce((s, m) => s + m.v.x, 0) / gr.members.length;
     const y = gr.members.reduce((s, m) => s + m.v.y, 0) / gr.members.length;
-    return { id: `L${i + 1}`, name: best || gr.members.find((m) => m.wayName)?.wayName || compass(brg), osmNames: [...count.keys()], bearing: Math.round(brg), compass: compass(brg), x, y, portals: gr.members.map((m) => m.v.id), members: gr.members };
+    return { id: `L${i + 1}`, light: gr.members.some((m) => m.e.light) || undefined, trackRefs: [...new Set(gr.members.map((m) => m.e.trackRef).filter(Boolean))], name: best || gr.members.find((m) => m.wayName)?.wayName || compass(brg), osmNames: [...count.keys()], bearing: Math.round(brg), compass: compass(brg), x, y, portals: gr.members.map((m) => m.v.id), members: gr.members };
   });
   // Names given by the spec: { match: "text in an OSM name" | { bearing: [a, b] } | { near: [lat, lon] } | { id }, dest, name }.
   for (const o of spec.lines || []) {
@@ -679,7 +756,7 @@ function findLines(g, osm, spec) {
   for (let i = 0; i < lines.length; i++) {
     for (let j = i + 1; j < lines.length; j++) {
       const A = lines[i]; const B = lines[j];
-      if (!A.dest || A.dest !== B.dest || angleDiff(A.bearing, B.bearing) > 45 || dist([A.x, A.y], [B.x, B.y]) > 500) continue;
+      if (!A.dest || A.dest !== B.dest || angleDiff(A.bearing, B.bearing) > 45 || dist([A.x, A.y], [B.x, B.y]) > 500 || !!A.light !== !!B.light) continue;
       A.members.push(...B.members); A.portals.push(...B.portals);
       A.x = A.members.reduce((s, m) => s + m.v.x, 0) / A.members.length; A.y = A.members.reduce((s, m) => s + m.v.y, 0) / A.members.length;
       lines.splice(j, 1); j--;
@@ -694,7 +771,13 @@ function findLines(g, osm, spec) {
     for (const m of L.members) {
       const e = m.e;
       let dir = null;
-      if (e.dir) {
+      // spec.trackDir: { out: regex, in: regex } on the tracks' own refs (France's D… and R…, "départ"
+      // and "retour"), when the station's tracks say which way they run better than their side
+      // (and than their preferred direction, sometimes drawn the wrong way).
+      const td = spec.trackDir;
+      if (td && e.trackRef && td.out && new RegExp(td.out).test(e.trackRef)) dir = 'out';
+      else if (td && e.trackRef && td.in && new RegExp(td.in).test(e.trackRef)) dir = 'in';
+      else if (e.dir) {
         const towardsPortal = (e.b === m.v.id) === (e.dir === 'fwd');
         dir = towardsPortal ? 'out' : 'in';
       } else if (L.members.length >= 2) {
@@ -711,6 +794,7 @@ function findLines(g, osm, spec) {
     L.speed = L.speedSpec || Math.max(...L.members.map((m) => m.e.speed || 0)) || spec.lineSpeed;
     delete L.speedSpec;
     delete L.members;
+    delete L.trackRefs;
   }
   return lines;
 }
@@ -724,6 +808,8 @@ function matchLine(L, m, g) {
   if (m.compass && L.compass !== m.compass) return false;
   if (m.near) { const [x, y] = g.proj.fwd(m.near[0], m.near[1]); if (dist([x, y], [L.x, L.y]) >= (m.radius || 150)) return false; }
   if (m.id && L.id !== m.id) return false;
+  if (m.track && !(L.trackRefs || []).some((t) => new RegExp(m.track).test(t))) return false;
+  if (m.light !== undefined && !!L.light !== !!m.light) return false;
   return true;
 }
 

@@ -54,15 +54,18 @@ out ${limit};`;
 /**
  * The query for a station's tracks: everything railway within `radius` metres of (lat, lon), the
  * ways with all their nodes, platforms, stop areas, and the railway lines (route=railway) the
- * tracks belong to, with their members (for the lines' names at the station's edges). With
+ * tracks belong to, with their members (for the lines' names at the station's edges); with
+ * opts.lightRail, the railway=light_rail tracks too. With
  * opts.around (metres), the surroundings too, in the same query (see surroundingsStatements).
  */
 export function stationQuery(lat, lon, radius = 1500, opts = {}) {
   const a = `(around:${Math.round(radius)},${lat},${lon})`;
   const around = opts.around ? `\n${surroundingsStatements(lat, lon, opts.around)}` : '';
+  // opts.lightRail: railway=light_rail tracks too (Berlin's S-Bahn is mapped so).
+  const kinds = opts.lightRail ? 'rail|light_rail|platform|platform_edge' : 'rail|platform|platform_edge';
   return `[out:json][timeout:180];
 (
-  way["railway"~"^(rail|platform|platform_edge)$"]${a};
+  way["railway"~"^(${kinds})$"]${a};
   way["public_transport"="platform"]["train"="yes"]${a};
   way["building"="train_station"]${a};
   node["railway"~"^(switch|signal|buffer_stop|derail|railway_crossing|station|halt)$"]${a};
@@ -73,7 +76,7 @@ export function stationQuery(lat, lon, radius = 1500, opts = {}) {
 out body;
 >;
 out skel qt;
-way["railway"="rail"]${a}->.t;
+way["railway"${opts.lightRail ? '~"^(rail|light_rail)$"' : '="rail"'}]${a}->.t;
 rel(bw.t)["route"="railway"];
 out body;`;
 }

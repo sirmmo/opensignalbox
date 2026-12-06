@@ -99,5 +99,26 @@ node tools/import.mjs --name "Bologna Centrale" --reach 650 --around 700 --out b
 ```
 
 or `buildStation(overpassJson, { id, name, lat, lon, reach, platformRadius, running, lines }, { around })`
-in code (`around`: the answer to `surroundingsQuery`). `lines` names the lines: `{ match: { name, bearing, compass, near }, dest }`; lines given the
+in code (`around`: the answer to `surroundingsQuery`). `lines` names the lines: `{ match: { name, bearing, compass, near, track, light }, dest }`; lines given the
 same `dest`, near each other and heading the same way, merge.
+
+## Big stations elsewhere
+
+A great terminus or a station on two levels needs a few more words in its spec. None of them
+changes a station that does not use it.
+
+| Spec | What it does |
+|---|---|
+| `lightRail: true` | `railway=light_rail` tracks and their platforms are the station's too (Berlin's and Hamburg's S-Bahn are mapped so); the query asks for them (`stationQuery(lat, lon, r, { lightRail: true })`), and they are always lines of their own (`match: { light: true }`) |
+| `drop: [{ tag: value }, ...]` | tracks and platforms left out by their tags, every key matching (`"~regex"`, or a list of values): another railway's tunnel under a terminus (the RER, the Elizabeth line), a level that is not the mainline station's |
+| `dropNear: [[lat, lon, metres], ...]` | the tracks that come that near a point left out: a neighbouring terminus joined to this one's throat (Gare de l'Est beside Gare du Nord) |
+| `platformRefs: "regex"` | the station's platform numbers; a track whose own ref names something else (a crossover's "J0004" alongside a platform) is not a platform, and the bundle says so |
+| `groundLayers: [-1]` | layers read as the ground's: a terminus's tracks mapped a level down under a deck (Austerlitz, Montparnasse), not a station below ground |
+| `aliases: ["Gare Saint-Lazare"]` | other names the station goes by in OSM's stop areas |
+| `sameLayer: true` | a platform with a `layer` takes the tracks on its level only, not those under or over it (St Pancras's high-level platforms over the Thameslink box) |
+| `trackRefs: false` | the tracks' own refs name lines, not platforms (Britain's "Up Fast", "Down Moorgate"): the platforms' refs number them |
+| `lines: [{ match: { track: "regex" }, dest }]` | the portals whose tracks' own refs match gathered into a line of their own, whatever OSM's line names say: the six tracks of a throat as the station counts them |
+| `trackDir: { out: "regex", in: "regex" }` | which way a portal's track runs, from its ref (France's `D…`/`R…`, voie `1`/`2`), over the running side and over a `railway:preferred_direction` drawn the wrong way |
+
+Platform tracks cut by signals a few metres apart (too short to be seen along the platform) are
+joined back into one track, so a platform is as long as it is.
